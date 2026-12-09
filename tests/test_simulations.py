@@ -1077,10 +1077,8 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping):
 
     survey = emg3d.Survey(
         sources=emg3d.TxElectricDipole((0, 0, -50, 0, 0), length=100.0),
-        receivers=[emg3d.RxElectricPoint((x, 0, -10, 0, 0))
-                   for x in (1000, 2000)] +
-                  [emg3d.RxMagneticPoint((x, 0, -10, 90, 0))
-                   for x in (1000, 2000)],
+        receivers=[emg3d.RxElectricPoint((x, 0, -10, y, 0))
+                   for y in (0, 90) for x in (1000, 2000)],
         frequencies=1.0,
         noise_floor=1.0,
     )
