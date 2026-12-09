@@ -39,8 +39,17 @@ def process_map(fn, *iterables, max_workers, **kwargs):
     the class ``concurrent.futures.ProcessPoolExecutor`` directly, from the
     standard library, and imitate the behaviour of process_map (basically a
     ``ProcessPoolExecutor.map``, returned as a list, and wrapped in a context
-    manager). If max_workers is smaller than two then we we avoid parallel
+    manager). If max_workers is smaller than two then we avoid parallel
     execution.
+
+    The worker processes are started with the default start method of the
+    platform and Python version: ``'fork'`` on Linux with Python < 3.14,
+    ``'forkserver'`` on Linux with Python 3.14+, and ``'spawn'`` on macOS and
+    Windows. To work with all of them, ``fn`` and the elements of
+    ``iterables`` must be picklable, ``fn`` must be defined in a module or a
+    script (not interactively, e.g., in a Jupyter notebook), and a script that
+    runs computations in parallel must protect its main code with
+    ``if __name__ == "__main__":``.
 
     """
     process_map.count += 1

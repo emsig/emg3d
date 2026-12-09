@@ -21,7 +21,7 @@ except ImportError:
 try:
     import h5py
 except ImportError:
-    h5py = False
+    h5py = None
 
 
 # Random number generator.
@@ -265,6 +265,7 @@ class TestSimulation():
         assert_allclose(sim.data.synthetic, sim.data.observed)
         assert sim.survey.size == sim.data.observed.size
 
+    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_input_gradient(self):
         # Create another mesh, so there will be a difference.
         newgrid = emg3d.TensorMesh(
@@ -415,6 +416,7 @@ class TestSimulation():
         assert 'expand' not in t_sim.gridding_opts.keys()
         assert 'expand' not in t_sim_copy.gridding_opts.keys()
 
+    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_print_solver(self, capsys):
         grid = emg3d.TensorMesh(
                 h=[[(25, 10, -1.04), (25, 28), (25, 10, 1.04)],
@@ -677,6 +679,7 @@ class TestLayeredSimulation():
         assert self.simulation.print_solver_info(return_info=True) == ""
         assert self.simulation.print_grid_info(return_info=True) == ""
 
+    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_not_implemented_things(self):
         with pytest.raises(NotImplementedError, match="for `layered`"):
             self.simulation.jvec('vector')
@@ -835,6 +838,7 @@ class TestGradient:
         with pytest.raises(NotImplementedError, match='for magn. permeabili'):
             simulation.gradient
 
+    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_as_vs_fd_gradient(self, capsys):
 
         # Compute adjoint state misfit and gradient

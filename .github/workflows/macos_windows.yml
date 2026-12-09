@@ -70,7 +70,7 @@ jobs:
           conda config --show-sources
           conda config --show
           conda info -a
-          conda install scipy numba empymod pytest pytest-console-scripts setuptools-scm
+          conda install scipy numba 'empymod>=2.6.1' xarray tqdm h5py 'discretize>=0.11' matplotlib pytest pytest-console-scripts setuptools-scm
 
       - name: Conda list
         shell: bash -l {0}
@@ -80,4 +80,6 @@ jobs:
         shell: bash -l {0}
         run: |
           make install
+          # TEST: Ensure empymod is compiled first, see #362
+          python -c "import empymod; _ = empymod.dipole([0, 0, 0], [1, 0, 2], 1, [1, 2], 1, verb=1)"
           pytest

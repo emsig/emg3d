@@ -10,12 +10,23 @@ Changelog
 --------
 
 
+- Multiprocessing: Python 3.14 changed the default start method of worker
+  processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use
+  ``'spawn'``). emg3d works with all three. Scripts that compute in parallel
+  must protect their main code with ``if __name__ == "__main__":``, see the
+  usage section in the manual. Guarded ``emg3d/__main__.py``.
+
 - Maintenance
 
   - Testing: added Python 3.15; removed Python 3.11.
   - Added a temporary workaround for the linux test to ensure empymod is
-    compiled before emg3d, see [#362](https://github.com/emsig/emg3d/issues/362).
+    compiled before emg3d, see `#362
+    <https://github.com/emsig/emg3d/issues/362>`_.
   - Changed license declaration in accordance with PEP 639.
+  - Testing: macOS and Windows now run with all optional dependencies; fixed
+    the skip markers of tests that require ``discretize`` or ``h5py``.
+  - Coverage: measure subprocesses too (CLI tests; only if ``coverage>=7.10``
+    is installed).
 
 
 v1.9.1 : Simulation Selection II
@@ -81,7 +92,7 @@ v1.8.5 : Bugfix and pyproject
 
   - Fix bug in Dipole/Wire sources when coordinates are mixed increasing and
     decreasing over several cells
-    [#348](https://github.com/emsig/emg3d/issues/348).
+    `#348 <https://github.com/emsig/emg3d/issues/348>`_.
   - Changed build backend from ``setup.py`` to ``pyproject.toml``.
 
 
