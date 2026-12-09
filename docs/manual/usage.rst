@@ -276,9 +276,10 @@ with the default start method of Python, which depends on the platform and the
 Python version: ``'spawn'`` on macOS and Windows, ``'forkserver'`` on Linux
 with Python 3.14+, and ``'fork'`` on Linux with older Python versions. A
 script that runs a simulation in parallel must protect its main code with ``if
-__name__ == "__main__":``, as otherwise each worker process re-runs the script
-with ``'spawn'`` and ``'forkserver'``. A script written like this works with
-all start methods (this is not necessary in Jupyter notebooks)::
+__name__ == "__main__":``: with ``'spawn'`` and ``'forkserver'``, each worker
+process re-imports the script, and without the guard it would re-run the
+computation. A script written like this works with all start methods (not
+necessary in Jupyter notebooks)::
 
     import emg3d
 

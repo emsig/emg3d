@@ -90,8 +90,13 @@ if __name__ == "__main__":
 """
 
 
+# All start methods of this platform; 'fork' only on Linux (unsafe on macOS).
+START_METHODS = [m for m in multiprocessing.get_all_start_methods()
+                 if m != 'fork' or sys.platform == 'linux']
+
+
 @pytest.mark.skipif(xarray is None, reason="xarray not installed.")
-@pytest.mark.parametrize('method', multiprocessing.get_all_start_methods())
+@pytest.mark.parametrize('method', START_METHODS)
 def test_guarded_script(tmp_path, method):
     # A guarded script must work with all start methods (fork: Linux with
     # Python < 3.14; forkserver: Linux with Python 3.14+; spawn: macOS and

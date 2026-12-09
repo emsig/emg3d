@@ -39,7 +39,7 @@ def process_map(fn, *iterables, max_workers, **kwargs):
     the class ``concurrent.futures.ProcessPoolExecutor`` directly, from the
     standard library, and imitate the behaviour of process_map (basically a
     ``ProcessPoolExecutor.map``, returned as a list, and wrapped in a context
-    manager). If max_workers is smaller than two then we we avoid parallel
+    manager). If max_workers is smaller than two then we avoid parallel
     execution.
 
     The worker processes are started with the default start method of the
