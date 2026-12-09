@@ -70,7 +70,7 @@ jobs:
           conda config --show-sources
           conda config --show
           conda info -a
-          conda install scipy numba empymod xarray pytest pytest-console-scripts setuptools-scm
+          conda install scipy numba 'empymod>=2.6.1' xarray tqdm h5py 'discretize>=0.11' matplotlib pytest pytest-console-scripts setuptools-scm
 
       - name: Conda list
         shell: bash -l {0}
