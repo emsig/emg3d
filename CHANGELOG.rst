@@ -22,6 +22,8 @@ Changelog
   - Added a temporary workaround for the linux test to ensure empymod is
     compiled before emg3d, see [#362](https://github.com/emsig/emg3d/issues/362).
   - Changed license declaration in accordance with PEP 639.
+  - Testing: macOS and Windows run now with all optional dependencies; fixed
+    the skip markers of tests that require ``discretize`` or ``h5py``.
 
 
 v1.9.1 : Simulation Selection II

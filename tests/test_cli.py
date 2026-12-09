@@ -14,6 +14,10 @@ try:
     import xarray
 except ImportError:
     xarray = None
+try:
+    import h5py
+except ImportError:
+    h5py = None
 
 
 class disable_numba(ContextDecorator):
@@ -754,6 +758,7 @@ class TestRun:
         assert_allclose(res['data'].shape, (1, 4, 1))
         assert res['n_observations'] == 4
 
+    @pytest.mark.skipif(h5py is None, reason="h5py not installed.")
     def test_expand(self, tmpdir):
 
         # Write a config file; remove_empty=False (default)
