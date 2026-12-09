@@ -17,4 +17,6 @@
 import sys
 from emg3d.cli import main
 
-sys.exit(main())
+# Guard, as worker processes are not forked (see emg3d._multiprocessing).
+if __name__ == "__main__":
+    sys.exit(main())

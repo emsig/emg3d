@@ -10,6 +10,10 @@ Changelog
 --------
 
 
+- Multiprocessing: Python 3.14 changed the default start method of worker
+  processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use
+  ``'spawn'``). emg3d works with all three. Guarded ``emg3d/__main__.py``.
+
 - Maintenance
 
   - Testing: added Python 3.15; removed Python 3.11.

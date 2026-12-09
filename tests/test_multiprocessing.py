@@ -1,3 +1,6 @@
+import sys
+import subprocess
+import multiprocessing
 from os.path import join, dirname
 
 import pytest
@@ -51,6 +54,54 @@ def test_process_map():
         assert out == [1, 2]
 
     _mp.tqdm = tqdm
+
+
+# A guarded script: a Simulation and an own function, in parallel.
+GUARDED_SCRIPT = """
+import sys
+import multiprocessing
+
+import numpy as np
+import emg3d
+from emg3d import _multiprocessing as _mp
+
+
+def double(x):
+    return 2*x
+
+
+if __name__ == "__main__":
+    multiprocessing.set_start_method(sys.argv[1])
+
+    grid = emg3d.TensorMesh([np.ones(8)*200]*3, origin=(-800, -800, -800))
+    survey = emg3d.Survey(
+        sources=[emg3d.TxElectricDipole((x, 0, 0, 0, 0)) for x in (-200, 200)],
+        receivers=emg3d.RxElectricPoint((400, 0, 0, 0, 0)),
+        frequencies=1.0)
+    sim = emg3d.Simulation(survey, emg3d.Model(grid, 1.0), max_workers=2,
+                           gridding='same', tqdm_opts=False)
+    sim.compute()
+    assert np.isfinite(sim.data.synthetic.data).all()
+
+    out = _mp.process_map(double, [1, 2, 3], max_workers=2, disable=True)
+    assert out == [2, 4, 6], out
+
+    print("ok", multiprocessing.get_start_method())
+"""
+
+
+@pytest.mark.skipif(xarray is None, reason="xarray not installed.")
+@pytest.mark.parametrize('method', multiprocessing.get_all_start_methods())
+def test_guarded_script(tmp_path, method):
+    # A guarded script must work with all start methods (fork: Linux with
+    # Python < 3.14; forkserver: Linux with Python 3.14+; spawn: macOS and
+    # Windows), as the default depends on platform and Python version.
+    script = tmp_path / 'guarded.py'
+    script.write_text(GUARDED_SCRIPT)
+    ret = subprocess.run([sys.executable, str(script), method],
+                         capture_output=True, text=True, timeout=300)
+    assert ret.returncode == 0, ret.stderr
+    assert f"ok {method}" in ret.stdout
 
 
 def test__solve():
