@@ -85,3 +85,4 @@ per-file-ignores = [
 
 [tool.coverage.run]
 relative_files = true
+patch = ["subprocess"]  # Measure CLI tests run in subprocesses

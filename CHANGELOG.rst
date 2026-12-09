@@ -24,6 +24,7 @@ Changelog
   - Changed license declaration in accordance with PEP 639.
   - Testing: macOS and Windows run now with all optional dependencies; fixed
     the skip markers of tests that require ``discretize`` or ``h5py``.
+  - Coverage: measure subprocesses too (CLI tests), requires ``coverage>=7.10``.
 
 
 v1.9.1 : Simulation Selection II
