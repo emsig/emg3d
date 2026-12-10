@@ -2,12 +2,12 @@ Changelog
 #########
 
 
-1.x-Series
-""""""""""
+Version 1
+~~~~~~~~~
 
 
 *latest*
---------
+""""""""
 
 
 - Multiprocessing: Python 3.14 changed the default start method of worker
@@ -27,6 +27,13 @@ Changelog
     the skip markers of tests that require ``discretize`` or ``h5py``.
   - Coverage: measure subprocesses too (CLI tests; only if ``coverage>=7.10``
     is installed).
+  - Docs: cards use the ``card-header``/``card-footer`` directives (requires
+    ``sphinx-design>=0.8``); RTD builds with Ubuntu 24.04 and Python 3.14;
+    ``make preview`` works on all platforms.
+
+
+v1.9.x
+""""""
 
 
 v1.9.1 : Simulation Selection II
@@ -52,6 +59,10 @@ v1.9.0 : Simulation Selection
 - Maintenance
 
   - Testing: added Python 3.13, 3.14; removed Python 3.10.
+
+
+v1.8.x
+""""""
 
 
 v1.8.7 : Release SciPy restriction
@@ -253,6 +264,10 @@ Other changes (many of them related to the above):
   - Moved all multiprocessing-related functions to ``_multiprocessing.py``.
 
 
+v1.6.0-v1.7.1
+"""""""""""""
+
+
 v1.7.1 : Bugfix trimmed z-vector
 --------------------------------
 
@@ -316,6 +331,10 @@ v1.6.0 : Anisotropic gradient
   ``({2;3}, nx, ny, nz)`` (VTI/HTI; triaxial), and ``jvec`` expects an ndarray
   of shape ``(nx, ny, nz)`` (isotropic) or ``({1;2;3}, nx, ny, nz)``
   (isotropic; VTI/HTI; triaxial).
+
+
+v1.0.0-v1.5.0
+"""""""""""""
 
 
 v1.5.0 : Meshing: center on edge
@@ -438,7 +457,6 @@ v1.3.0 : File-based computations
 
   - Models and Fields return itself (not a copy) when the grid provided to
     ``interpolate_to_grid`` is the same as the current one.
-
 
 
 v1.2.1 : Remove optimize & bug fix
@@ -866,9 +884,12 @@ Detailed changes by module
 - ``_process_map`` new avoids ``concurrent.futures`` if ``max_workers<2``.
 
 
+Version 0
+~~~~~~~~~
 
-0.x-Series
-""""""""""
+
+v0.16.0-v0.17.0
+"""""""""""""""
 
 
 v0.17.0 : Magnetics in Simulation
@@ -986,6 +1007,10 @@ v0.16.0 : Arbitrarily shaped sources
 
 - ``maps``: ``interp3d`` takes a new keyword ``cval``, which is passed to
   ``map_coordinates``.
+
+
+v0.11.0-v0.15.3
+"""""""""""""""
 
 
 v0.15.3 : Move to EMSiG
@@ -1382,6 +1407,10 @@ were removed, however.
   - Fixed ``io`` for ``SourceField``, that was not implemented properly.
 
 
+v0.6.0-v0.10.1
+""""""""""""""
+
+
 *v0.10.1* : Zero Source
 -----------------------
 
@@ -1712,6 +1741,10 @@ Memory and speed improvements:
 - Removed ``discretize`` as hard dependency.
 - Rename ``rdir`` and ``ldir`` (and related ``p*dir``; ``*cycle``) to the more
   descriptive ``sc_dir`` and ``lr_dir``.
+
+
+v0.1.0-v0.5.0
+"""""""""""""
 
 
 v0.5.0 : Accept any grid size
