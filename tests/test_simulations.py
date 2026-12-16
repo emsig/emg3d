@@ -1129,7 +1129,6 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
         )
 
     simulation = sim(m0)
-    simulation.survey.data['observed'] = 0*simulation.data.synthetic
     simulation.compute()
     assert simulation.model.case == case
     grids = [simulation.get_grid(*sf) for sf in simulation._srcfreq]
