@@ -1054,9 +1054,14 @@ class TestGradient:
 
 
 @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
-@pytest.mark.parametrize('gridding', ['single', 'frequency', 'both'])
-@pytest.mark.parametrize('mapping', ['Conductivity', 'LgResistivity'])
-def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding):
+@pytest.mark.parametrize('mapping, gridding, case', [
+    *[(m, g, 'isotropic') for m in ['Conductivity', 'LgResistivity']
+      for g in ['single', 'frequency', 'both']],
+    ('Conductivity', 'single', 'HTI'),
+    ('LgResistivity', 'frequency', 'VTI'),
+    ('Conductivity', 'both', 'triaxial'),
+])
+def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
     # If the computational grid differs from the model grid, the model is
     # interpolated with log-volume averaging (geometric mean). jvec and jtvec
     # must be consistent with that (not with a linear average). A homogeneous
@@ -1064,7 +1069,8 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding):
     # layer, and compare against central finite differences.
     # With gridding='frequency' (two frequencies) or 'both' (two sources and
     # two frequencies), there are several different computational grids,
-    # whose contributions are summed.
+    # whose contributions are summed. The anisotropic cases (HTI, VTI,
+    # triaxial) have independent random properties per direction.
     hx = np.ones(16)*500.0
     hz = np.r_[np.ones(2)*800.0, np.ones(12)*200.0, np.ones(2)*800.0]
     grid = emg3d.TensorMesh([hx, hx, hz], origin=(-4000, -4000, -2800))
@@ -1072,14 +1078,18 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding):
     rng = np.random.default_rng(1)
     cz = grid.cell_centers_z[None, None, :]
     earth = np.broadcast_to(cz < 0, grid.shape_cells)
+    keys = {'isotropic': 'x', 'HTI': 'xy', 'VTI': 'xz',
+            'triaxial': 'xyz'}[case]
     con = np.where(cz > 0, 1e-8, np.where(cz > -600, 1/30, 1/5))
-    con = np.where(earth, con*np.exp(0.5*rng.normal(size=grid.shape_cells)),
-                   con)
+    con = np.array([
+        np.where(earth, con*np.exp(0.5*rng.normal(size=grid.shape_cells)),
+                 con) for _ in keys])
     mapobj = getattr(emg3d.maps, 'Map'+mapping)()
     m0 = mapobj.forward(con)
 
     # Perturbation (only in the earth), relative for linear mappings.
-    dm = np.where(earth, rng.normal(size=grid.shape_cells), 0.0)
+    dm = np.array([np.where(earth, rng.normal(size=grid.shape_cells), 0.0)
+                   for _ in keys])
     if mapping == 'Conductivity':
         dm *= m0
 
@@ -1102,7 +1112,8 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding):
     def sim(m):
         return simulations.Simulation(
             survey=survey.copy(),
-            model=emg3d.Model(grid, m, mapping=mapping),
+            model=emg3d.Model(grid, mapping=mapping, **{
+                f'property_{k}': mk for k, mk in zip(keys, m)}),
             gridding=gridding,
             gridding_opts=gopts,
             receiver_interpolation='linear',
@@ -1113,6 +1124,7 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding):
     simulation = sim(m0)
     simulation.survey.data['observed'] = 0*simulation.data.synthetic
     simulation.compute()
+    assert simulation.model.case == case
     grids = [simulation.get_grid(*sf) for sf in simulation._srcfreq]
     assert all(simulation.model.grid != g for g in grids)
     assert len(grids) == {'single': 1, 'frequency': 2, 'both': 4}[gridding]

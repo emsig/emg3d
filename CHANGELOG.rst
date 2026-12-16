@@ -13,15 +13,16 @@ Version 1
 - Simulation
 
   - Bug fix: ``gradient``, ``jtvec``, and ``jvec`` were not consistent with
-    the forward modelling if the computational grids differ from the model
-    grid (any ``gridding`` other than ``'same'``). The model is interpolated
-    to the computational grid with volume averaging in log-space of
-    conductivity (geometric mean), but the gradient was mapped back with the
-    adjoint of linear volume averaging (and ``jvec`` interpolated linearly).
-    This caused errors of the order of 1 % in heterogeneous models, larger
-    around strong contrasts such as the air-earth interface. They are now the
-    exact (linearized) adjoint of the log-volume averaging, for all mappings
-    and anisotropy cases. Reported by Gonzalo Pérez.
+    the forward modelling if a computational grid differs from the model grid
+    (e.g., with ``gridding='single'``, ``'frequency'``, ``'source'``, or
+    ``'both'``). The model is interpolated to the computational grid with
+    volume averaging of the logarithm of conductivity (geometric mean), but
+    the gradient was mapped back with the adjoint of linear volume averaging
+    (and ``jvec`` interpolated linearly). Depending on model and grids, this
+    caused errors from below 1 % to well above 10 %, including sign changes,
+    largest around strong contrasts such as the air-earth interface. They are
+    now consistent with the log-volume averaging, for all mappings and
+    anisotropy cases. Reported by Gonzalo Pérez.
 
 - Multiprocessing: Python 3.14 changed the default start method of worker
   processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use

@@ -1397,11 +1397,9 @@ class Simulation:
 
             # Interpolate to computational grid.
             if efield.grid != self.model.grid:
-                cvector = self._model_to_grid_derivative(
+                vector = self._model_to_grid_derivative(
                         vector, source, freq, directions=directions)
-                cvector = [v.ravel('F') for v in cvector]
-            else:
-                cvector = [v.ravel('F') for v in vector]
+            cvector = [v.ravel('F') for v in vector]
 
             if self.model.case == 'isotropic':
                 ncase = 1
@@ -1532,8 +1530,9 @@ class Simulation:
         filled with ``property_x``.
         """
         props = [model.property_x, model.property_y, model.property_z]
-        return np.array([model.map.backward(props[0] if p is None else p)
-                         for p in props])
+        return np.array(
+            [model.map.backward(props[0] if p is None else p) for p in props]
+        )
 
     def _model_to_grid_derivative(self, values, source, frequency,
                                   directions=(0, 1, 2), adjoint=False):
