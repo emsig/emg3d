@@ -1053,5 +1053,109 @@ class TestGradient:
         assert "tol       : 0.1" in out
 
 
+@pytest.mark.skipif(discretize is None, reason="discretize not installed.")
+@pytest.mark.parametrize('mapping, gridding, case', [
+    *[(m, g, 'isotropic') for m in ['Conductivity', 'LgResistivity']
+      for g in ['single', 'frequency', 'both']],
+    ('Conductivity', 'single', 'HTI'),
+    ('LgResistivity', 'frequency', 'VTI'),
+    ('Conductivity', 'both', 'triaxial'),
+])
+def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
+    # If the computational grid differs from the model grid, the model is
+    # interpolated with log-volume averaging (geometric mean). jvec and jtvec
+    # must be consistent with that (not with a linear average). A homogeneous
+    # model cannot detect this, so we use a heterogeneous model with an air
+    # layer, and compare against central finite differences.
+    # With gridding='frequency' (two frequencies) or 'both' (two sources and
+    # two frequencies), there are several different computational grids,
+    # whose contributions are summed. The anisotropic cases (HTI, VTI,
+    # triaxial) have independent random properties per direction.
+    hx = np.ones(16)*500.0
+    hz = np.r_[np.ones(2)*800.0, np.ones(12)*200.0, np.ones(2)*800.0]
+    grid = emg3d.TensorMesh([hx, hx, hz], origin=(-4000, -4000, -2800))
+
+    rng = np.random.default_rng(1)
+    cz = grid.cell_centers_z[None, None, :]
+    earth = np.broadcast_to(cz < 0, grid.shape_cells)
+    keys = {'isotropic': 'x', 'HTI': 'xy', 'VTI': 'xz',
+            'triaxial': 'xyz'}[case]
+    con = np.where(cz > 0, 1e-8, np.where(cz > -600, 1/30, 1/5))
+    con = np.array([
+        np.where(earth, con*np.exp(0.5*rng.normal(size=grid.shape_cells)),
+                 con) for _ in keys])
+    mapobj = getattr(emg3d.maps, 'Map'+mapping)()
+    m0 = mapobj.forward(con)
+
+    # Perturbation (only in the earth), relative for linear mappings.
+    dm = np.array([np.where(earth, rng.normal(size=grid.shape_cells), 0.0)
+                   for _ in keys])
+    if mapping == 'Conductivity':
+        dm *= m0
+
+    sources = [emg3d.TxElectricDipole((x, 0, -50, 0, 0), length=100.0)
+               for x in ([0, -500] if gridding == 'both' else [0])]
+    survey = emg3d.Survey(
+        sources=sources,
+        receivers=[emg3d.RxElectricPoint((x, 0, -10, y, 0))
+                   for y in (0, 90) for x in (1000, 2000)],
+        frequencies=1.0 if gridding == 'single' else [1.0, 10.0],
+        noise_floor=1.0,
+    )
+
+    # Explicit gridding properties and cell widths; otherwise they are taken
+    # from the model, and the air yields cells of several hundred kilometres.
+    # Minimum widths are about 900 m (1 Hz) and 400 m (10 Hz), so the
+    # computational grids are small, realistic, and differ per frequency.
+    # Grids are centered on the source for 'both', else at the origin.
+    gopts = {'center_on_edge': True,
+             'mapping': 'Conductivity',
+             'properties': [1/30, 1/5, 1/5, 1/5, 1/5, 1/5, 1/5],
+             'min_width_limits': (400, 1000),
+             'domain': ([-2000, 3000], [-1500, 1500], [-1500, 100])}
+    if gridding != 'both':
+        gopts['center'] = (0, 0, 0)
+
+    def sim(m):
+        return simulations.Simulation(
+            survey=survey.copy(),
+            model=emg3d.Model(grid, mapping=mapping, **{
+                f'property_{k}': mk for k, mk in zip(keys, m)}),
+            gridding=gridding,
+            gridding_opts=gopts,
+            receiver_interpolation='linear',
+            solver_opts={'tol': 1e-10, 'plain': True},
+            max_workers=1, verb=0, tqdm_opts=False,
+        )
+
+    simulation = sim(m0)
+    simulation.compute()
+    assert simulation.model.case == case
+    grids = [simulation.get_grid(*sf) for sf in simulation._srcfreq]
+    assert all(simulation.model.grid != g for g in grids)
+    assert len(grids) == {'single': 1, 'frequency': 2, 'both': 4}[gridding]
+    for i, g in enumerate(grids):  # All computational grids differ.
+        assert all(g != g2 for g2 in grids[i+1:])
+
+    # Central finite differences of J dm.
+    h = 1e-3
+    sp, sm = sim(m0 + h*dm), sim(m0 - h*dm)
+    sp.compute()
+    sm.compute()
+    fd = (sp.data.synthetic.data - sm.data.synthetic.data)/(2*h)
+
+    # Errors are below 2e-6 with log-averaging, but were 2e-2 to 4e3 with the
+    # adjoint of the linear averaging (emg3d v1.9.1).
+
+    # jvec.
+    jv = simulation.jvec(dm)
+    assert np.linalg.norm(jv - fd)/np.linalg.norm(fd) < 1e-5
+
+    # jtvec: dot-product test against finite differences.
+    v = rng.normal(size=fd.shape) + 1j*rng.normal(size=fd.shape)
+    jt = simulation.jtvec(v)
+    assert_allclose(np.sum(jt*dm), np.real(np.vdot(v, fd)), rtol=1e-5)
+
+
 def test_all_dir():
     assert set(simulations.__all__) == set(dir(simulations))
