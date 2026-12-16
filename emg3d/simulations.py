@@ -1094,11 +1094,8 @@ class Simulation:
                 # Compute back-propagating electric fields.
                 self._bcompute()
 
-                # Pre-allocate the gradient on the mesh; contributions from
-                # computational grids different from the model grid are
-                # collected separately (see below).
+                # Pre-allocate the gradient on the mesh.
                 gradient = np.zeros((3, *self.model.shape), order='F')
-                gradient_interp = np.zeros_like(gradient)
 
                 # Loop over source-frequency pairs.
                 for src, freq in self._srcfreq:
@@ -1126,32 +1123,9 @@ class Simulation:
                     # Bring gradient back from computation grid to inversion
                     # grid and add it to the total gradient.
                     if self.model.grid != gfield.grid:
-
-                        # The model is interpolated to the computational grid
-                        # by volume-averaging in log-space of conductivity
-                        # (`Model.interpolate_to_grid`), hence
-                        #   σ_c = exp(Σ_i w_ci log σ_i),
-                        #   dσ_c/dσ_i = w_ci σ_c / σ_i.
-                        # The exact adjoint is therefore
-                        #   diag(1/σ_model) P^T diag(σ_comp),
-                        # where P^T is the adjoint of linear volume averaging.
-                        # Here we multiply by σ_comp; the division by
-                        # σ_model is done after the loop.
-                        cmodel = self.get_model(src, freq)
-                        grad *= self._get_conductivities(cmodel)
-
-                        # Wrapped in own function as it requires discretize.
-                        maps._interp_volume_average_adj(
-                            oval=gradient_interp, ogrid=self.model.grid,
-                            nval=grad, ngrid=gfield.grid,
-                        )
-                    else:
-                        gradient += grad
-
-                # Divide interpolated contributions by σ_model (see above).
-                if np.any(gradient_interp):
-                    sigma = self._get_conductivities(self.model)
-                    gradient += gradient_interp/sigma
+                        grad = self._model_to_grid_derivative(
+                                grad, src, freq, adjoint=True)
+                    gradient += grad
 
             # Apply derivative-chain of property-map (only relevant if
             # `mapping` is something else than conductivity) and collect.
@@ -1409,21 +1383,9 @@ class Simulation:
             self.model.map.derivative_chain(
                     vector[n, ...], self.model.property_z)
 
-        # Interpolation options.
-        iopts = {'method': 'volume', 'extrapolate': True,
-                 'log': False, 'grid': self.model.grid}
-
         # Directions (x=0, y=1, z=2) corresponding to the rows of `vector`.
         directions = {'isotropic': [0], 'HTI': [0, 1], 'VTI': [0, 2],
                       'triaxial': [0, 1, 2]}[self.model.case]
-
-        # The model is interpolated to the computational grid by
-        # volume-averaging in log-space of conductivity
-        # (`Model.interpolate_to_grid`), hence σ_c = exp(Σ_i w_ci log σ_i),
-        # and the linearized perturbation is
-        #   δσ_c = σ_c Σ_i w_ci δσ_i/σ_i = σ_c P(δσ/σ_model),
-        # where P is linear volume averaging.
-        sigma = self._get_conductivities(self.model)[directions]
 
         # Create iterable from src/freq-list for parallel computation.
         def collect_gfield_inputs(inp, vector=vector):
@@ -1435,13 +1397,9 @@ class Simulation:
 
             # Interpolate to computational grid.
             if efield.grid != self.model.grid:
-                csigma = self._get_conductivities(
-                        self.get_model(source, freq))[directions]
-                cvector = [
-                    (cs*maps.interpolate(
-                        values=v/s, xi=efield.grid, **iopts)).ravel('F')
-                    for v, s, cs in zip(vector, sigma, csigma)
-                ]
+                cvector = self._model_to_grid_derivative(
+                        vector, source, freq, directions=directions)
+                cvector = [v.ravel('F') for v in cvector]
             else:
                 cvector = [v.ravel('F') for v in vector]
 
@@ -1576,6 +1534,73 @@ class Simulation:
         props = [model.property_x, model.property_y, model.property_z]
         return np.array([model.map.backward(props[0] if p is None else p)
                          for p in props])
+
+    def _model_to_grid_derivative(self, values, source, frequency,
+                                  directions=(0, 1, 2), adjoint=False):
+        r"""Derivative of the model interpolation to the computational grid.
+
+        :meth:`emg3d.models.Model.interpolate_to_grid` averages the logarithm
+        of the conductivity over volumes (for linear mappings it uses
+        ``log=True``; for Lg*/Ln* mappings the values are already
+        logarithmic). The conductivity on the computational grid is hence
+        :math:`\sigma_c = \exp(\sum_i w_{ci} \log\sigma_i)`, and
+
+        - forward (``jvec``):
+          :math:`\delta\sigma_c = \sigma_c P(\delta\sigma/\sigma_m)`,
+        - adjoint (``gradient``, ``jtvec``):
+          :math:`g_m = P^T(\sigma_c g_c)/\sigma_m`,
+
+        where :math:`P` is linear volume averaging, and :math:`\sigma_m`
+        and :math:`\sigma_c` are the conductivities on the model grid and on
+        the computational grid, respectively.
+
+
+        Parameters
+        ----------
+        values : ndarray
+            Forward: values on the model grid, of shape
+            ``(len(directions), *model.shape)``.
+            Adjoint: values on the computational grid, of shape
+            ``(3, *grid.shape_cells)``.
+
+        source, frequency : str
+            Source and frequency names, which define the computational grid.
+
+        directions : tuple, default: (0, 1, 2)
+            Directions (x=0, y=1, z=2) corresponding to the rows of
+            ``values``. Only used for forward; the adjoint is always done for
+            all three directions.
+
+        adjoint : bool, default: False
+            If True, apply the adjoint (transpose), else the forward.
+
+
+        Returns
+        -------
+        out : ndarray
+            Forward: values on the computational grid.
+            Adjoint: values on the model grid.
+
+        """
+        sigma = self._get_conductivities(self.model)
+        csigma = self._get_conductivities(self.get_model(source, frequency))
+        grid = self.get_grid(source, frequency)
+
+        if adjoint:
+            out = np.zeros((3, *self.model.shape), order='F')
+            # Wrapped in own function as it requires discretize.
+            maps._interp_volume_average_adj(
+                oval=out, ogrid=self.model.grid, nval=csigma*values,
+                ngrid=grid,
+            )
+            return out/sigma
+
+        iopts = {'method': 'volume', 'extrapolate': True, 'log': False,
+                 'grid': self.model.grid, 'xi': grid}
+        return np.array([
+            csigma[d]*maps.interpolate(values=v/sigma[d], **iopts)
+            for v, d in zip(values, directions)
+        ])
 
     def _freq_inp2key(self, frequency):
         """Return key of frequency entry given its key or its value. """
