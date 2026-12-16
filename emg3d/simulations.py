@@ -1122,10 +1122,8 @@ class Simulation:
 
                     # Bring gradient back from computation grid to inversion
                     # grid and add it to the total gradient.
-                    if self.model.grid != gfield.grid:
-                        grad = self._model_to_grid_derivative(
-                                grad, src, freq, adjoint=True)
-                    gradient += grad
+                    gradient += self._model_to_grid_derivative(
+                            grad, src, freq, adjoint=True)
 
             # Apply derivative-chain of property-map (only relevant if
             # `mapping` is something else than conductivity) and collect.
@@ -1396,9 +1394,8 @@ class Simulation:
             efield = self._dict_get('efield', source, freq)
 
             # Interpolate to computational grid.
-            if efield.grid != self.model.grid:
-                vector = self._model_to_grid_derivative(
-                        vector, source, freq, directions=directions)
+            vector = self._model_to_grid_derivative(
+                    vector, source, freq, directions=directions)
             cvector = [v.ravel('F') for v in vector]
 
             if self.model.case == 'isotropic':
@@ -1553,6 +1550,9 @@ class Simulation:
         and :math:`\sigma_c` are the conductivities on the model grid and on
         the computational grid, respectively.
 
+        Returns ``values`` unchanged if the computational grid is the model
+        grid.
+
 
         Parameters
         ----------
@@ -1581,9 +1581,12 @@ class Simulation:
             Adjoint: values on the model grid.
 
         """
+        grid = self.get_grid(source, frequency)
+        if grid == self.model.grid:
+            return values
+
         sigma = self._get_conductivities(self.model)
         csigma = self._get_conductivities(self.get_model(source, frequency))
-        grid = self.get_grid(source, frequency)
 
         if adjoint:
             out = np.zeros((3, *self.model.shape), order='F')
