@@ -1054,13 +1054,17 @@ class TestGradient:
 
 
 @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
+@pytest.mark.parametrize('gridding', ['single', 'frequency', 'both'])
 @pytest.mark.parametrize('mapping', ['Conductivity', 'LgResistivity'])
-def test_jvec_jtvec_vs_fd_interpolated_model(mapping):
+def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding):
     # If the computational grid differs from the model grid, the model is
     # interpolated with log-volume averaging (geometric mean). jvec and jtvec
     # must be consistent with that (not with a linear average). A homogeneous
     # model cannot detect this, so we use a heterogeneous model with an air
     # layer, and compare against central finite differences.
+    # With gridding='frequency' (two frequencies) or 'both' (two sources and
+    # two frequencies), there are several different computational grids,
+    # whose contributions are summed.
     hx = np.ones(16)*500.0
     hz = np.r_[np.ones(2)*800.0, np.ones(12)*200.0, np.ones(2)*800.0]
     grid = emg3d.TensorMesh([hx, hx, hz], origin=(-4000, -4000, -2800))
@@ -1079,22 +1083,28 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping):
     if mapping == 'Conductivity':
         dm *= m0
 
+    sources = [emg3d.TxElectricDipole((x, 0, -50, 0, 0), length=100.0)
+               for x in ([0, -500] if gridding == 'both' else [0])]
     survey = emg3d.Survey(
-        sources=emg3d.TxElectricDipole((0, 0, -50, 0, 0), length=100.0),
+        sources=sources,
         receivers=[emg3d.RxElectricPoint((x, 0, -10, y, 0))
                    for y in (0, 90) for x in (1000, 2000)],
-        frequencies=1.0,
+        frequencies=1.0 if gridding == 'single' else [1.0, 10.0],
         noise_floor=1.0,
     )
+
+    # Grids centered on the source for 'both', else at the origin.
+    gopts = {'center_on_edge': True,
+             'domain': ([-2000, 3000], [-1500, 1500], [-1500, 100])}
+    if gridding != 'both':
+        gopts['center'] = (0, 0, 0)
 
     def sim(m):
         return simulations.Simulation(
             survey=survey.copy(),
             model=emg3d.Model(grid, m, mapping=mapping),
-            gridding='single',
-            gridding_opts={'center': (0, 0, 0), 'center_on_edge': True,
-                           'domain': ([-2000, 3000], [-1500, 1500],
-                                      [-1500, 100])},
+            gridding=gridding,
+            gridding_opts=gopts,
             receiver_interpolation='linear',
             solver_opts={'tol': 1e-10, 'plain': True},
             max_workers=1, verb=0, tqdm_opts=False,
@@ -1103,8 +1113,11 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping):
     simulation = sim(m0)
     simulation.survey.data['observed'] = 0*simulation.data.synthetic
     simulation.compute()
-    assert simulation.model.grid != simulation.get_grid(
-            *simulation._srcfreq[0])
+    grids = [simulation.get_grid(*sf) for sf in simulation._srcfreq]
+    assert all(simulation.model.grid != g for g in grids)
+    assert len(grids) == {'single': 1, 'frequency': 2, 'both': 4}[gridding]
+    for i, g in enumerate(grids):  # All computational grids differ.
+        assert all(g != g2 for g2 in grids[i+1:])
 
     # Central finite differences of J dm.
     h = 1e-3
@@ -1113,14 +1126,17 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping):
     sm.compute()
     fd = (sp.data.synthetic.data - sm.data.synthetic.data)/(2*h)
 
-    # jvec (linear mapping gave errors of O(1e-2)).
+    # Errors are O(1e-7) with log-averaging, but were O(1e-4) to O(1e-3)
+    # with the adjoint of the linear averaging (emg3d v1.9.1).
+
+    # jvec.
     jv = simulation.jvec(dm)
-    assert np.linalg.norm(jv - fd)/np.linalg.norm(fd) < 1e-4
+    assert np.linalg.norm(jv - fd)/np.linalg.norm(fd) < 1e-5
 
     # jtvec: dot-product test against finite differences.
     v = rng.normal(size=fd.shape) + 1j*rng.normal(size=fd.shape)
     jt = simulation.jtvec(v)
-    assert_allclose(np.sum(jt*dm), np.real(np.vdot(v, fd)), rtol=1e-4)
+    assert_allclose(np.sum(jt*dm), np.real(np.vdot(v, fd)), rtol=1e-5)
 
 
 def test_all_dir():
