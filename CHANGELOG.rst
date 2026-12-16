@@ -19,10 +19,15 @@ Version 1
     volume averaging of the logarithm of conductivity (geometric mean), but
     the gradient was mapped back with the adjoint of linear volume averaging
     (and ``jvec`` interpolated linearly). Depending on model and grids, this
-    caused errors from below 1 % to well above 10 %, including sign changes,
-    largest around strong contrasts such as the air-earth interface. They are
-    now consistent with the log-volume averaging, for all mappings and
-    anisotropy cases. Reported by Gonzalo Pérez.
+    caused errors from below 1 % to orders of magnitude, including sign
+    changes, largest around strong contrasts such as the air-earth interface.
+    They are now consistent with the log-volume averaging, for all mappings
+    and anisotropy cases. Note that cells of very low conductivity (air) next
+    to the earth now get a non-negligible gradient (before it was nearly
+    zero); keep them fixed in inversions, as is common practice. Reported by
+    `Gonzalo Pérez
+    <https://github.com/gonza-jpa>`_ in `#364
+    <https://github.com/emsig/emg3d/issues/364>`_.
 
 - Multiprocessing: Python 3.14 changed the default start method of worker
   processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use

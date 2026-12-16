@@ -1103,8 +1103,15 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
         noise_floor=1.0,
     )
 
-    # Grids centered on the source for 'both', else at the origin.
+    # Explicit gridding properties and cell widths; otherwise they are taken
+    # from the model, and the air yields cells of several hundred kilometres.
+    # Minimum widths are about 900 m (1 Hz) and 400 m (10 Hz), so the
+    # computational grids are small, realistic, and differ per frequency.
+    # Grids are centered on the source for 'both', else at the origin.
     gopts = {'center_on_edge': True,
+             'mapping': 'Conductivity',
+             'properties': [1/30, 1/5, 1/5, 1/5, 1/5, 1/5, 1/5],
+             'min_width_limits': (400, 1000),
              'domain': ([-2000, 3000], [-1500, 1500], [-1500, 100])}
     if gridding != 'both':
         gopts['center'] = (0, 0, 0)
@@ -1138,8 +1145,8 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
     sm.compute()
     fd = (sp.data.synthetic.data - sm.data.synthetic.data)/(2*h)
 
-    # Errors are O(1e-7) with log-averaging, but were O(1e-4) to O(1e-3)
-    # with the adjoint of the linear averaging (emg3d v1.9.1).
+    # Errors are below 2e-6 with log-averaging, but were 2e-2 to 4e3 with the
+    # adjoint of the linear averaging (emg3d v1.9.1).
 
     # jvec.
     jv = simulation.jvec(dm)
