@@ -26,9 +26,42 @@ from emg3d import maps, meshes, utils
 
 __all__ = ['Model', 'VolumeModel', 'expand_grid_model']
 
+# Model property (x=0, y=1, z=2) used in the x-, y-, and z-directions, for
+# each anisotropy case.
+_CASE_PROPERTIES = {
+    'isotropic': (0, 0, 0),
+    'HTI': (0, 1, 0),
+    'VTI': (0, 0, 2),
+    'triaxial': (0, 1, 2),
+}
+
 
 def __dir__():
     return __all__
+
+
+def _case_properties(case):
+    """Return the model properties of an anisotropy case.
+
+
+    Parameters
+    ----------
+    case : str
+        Anisotropy case: 'isotropic', 'HTI', 'VTI', or 'triaxial'.
+
+
+    Returns
+    -------
+    props : ndarray
+        Model properties (x=0, y=1, z=2) of the case, e.g., ``[0, 2]`` for VTI.
+        They correspond, e.g., to the rows of the gradient.
+
+    rows : ndarray
+        For each direction (x, y, z), the row in ``props`` of its model
+        property, e.g., ``[0, 0, 1]`` for VTI.
+
+    """
+    return np.unique(_CASE_PROPERTIES[case], return_inverse=True)
 
 
 # MODEL
@@ -698,18 +731,17 @@ class VolumeModel:
     @property
     def eta_y(self):
         r"""Volume-averaged eta in y-direction."""
-        if self.case in ['HTI', 'triaxial']:
-            return self._eta_y
-        else:
-            return self._eta_x
+        return self._eta(1)
 
     @property
     def eta_z(self):
         r"""Volume-averaged eta in z-direction."""
-        if self.case in ['VTI', 'triaxial']:
-            return self._eta_z
-        else:
-            return self._eta_x
+        return self._eta(2)
+
+    def _eta(self, direction):
+        """Return eta of the model property used in this direction."""
+        prop = _CASE_PROPERTIES[self.case][direction]
+        return getattr(self, '_eta_' + 'xyz'[prop])
 
     @property
     def zeta(self):

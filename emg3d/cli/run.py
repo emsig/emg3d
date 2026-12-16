@@ -185,11 +185,11 @@ def simulation(args_dict):
         logger.info("\n    :: BACKWARD COMPUTATION ::\n")
 
         if dry_run:
+            # One row per model property; squeezed if isotropic.
+            props, _ = models._case_properties(sim.model.case)
             shape = sim.model.shape
-            if sim.model.case in ['HTI', 'VTI']:
-                shape = (2, *shape)
-            elif sim.model.case == 'triaxial':
-                shape = (3, *shape)
+            if len(props) > 1:
+                shape = (len(props), *shape)
             output['gradient'] = np.zeros(shape)
         else:
             output['gradient'] = sim.gradient

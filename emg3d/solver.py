@@ -914,15 +914,16 @@ def restriction(model, sfield, residual, sc_dir):
             self.grid = grid
 
     cmodel = VolumeModel(model.case, cgrid)
-    cmodel.eta_x = _restrict_model_parameters(model.eta_x, sc_dir)
-    if model.case in ['HTI', 'triaxial']:
-        cmodel.eta_y = _restrict_model_parameters(model.eta_y, sc_dir)
-    else:
-        cmodel.eta_y = cmodel.eta_x
-    if model.case in ['VTI', 'triaxial']:
-        cmodel.eta_z = _restrict_model_parameters(model.eta_z, sc_dir)
-    else:
-        cmodel.eta_z = cmodel.eta_x
+
+    # Restrict eta of each model property once; directions that use the same
+    # property share it.
+    for direction, prop in enumerate(models._CASE_PROPERTIES[model.case]):
+        name = 'eta_' + 'xyz'[direction]
+        if prop == direction:
+            eta = _restrict_model_parameters(getattr(model, name), sc_dir)
+        else:
+            eta = getattr(cmodel, 'eta_' + 'xyz'[prop])
+        setattr(cmodel, name, eta)
     cmodel.zeta = _restrict_model_parameters(model.zeta, sc_dir)
 
     # 3. RESTRICT FIELDS

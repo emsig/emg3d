@@ -1125,28 +1125,20 @@ class Simulation:
                     gradient += self._model_to_grid_derivative(
                             grad, src, freq, adjoint=True)
 
+            # Sum the directions which use the same model property (transpose
+            # of `_get_conductivities`).
+            props, rows = models._case_properties(self.model.case)
+            gradient = np.array([
+                gradient[rows == r].sum(axis=0)
+                for r in range(len(props))
+            ])
+
             # Apply derivative-chain of property-map (only relevant if
-            # `mapping` is something else than conductivity) and collect.
-            indices = [0, ]
-            if self.model.case in ['HTI', 'triaxial']:
-                self.model.map.derivative_chain(
-                        gradient[1, ...], self.model.property_y)
-                indices.append(1)
-            else:
-                gradient[0, ...] += gradient[1, ...]
+            # `mapping` is something else than conductivity).
+            self._derivative_chain(gradient)
 
-            if self.model.case in ['VTI', 'triaxial']:
-                self.model.map.derivative_chain(
-                        gradient[2, ...], self.model.property_z)
-                indices.append(2)
-            else:
-                gradient[0, ...] += gradient[2, ...]
-
-            self.model.map.derivative_chain(
-                    gradient[0, ...], self.model.property_x)
-
-            # Select required directions, excluded "expanded" layers & squeeze.
-            self._gradient = gradient[indices, ..., :self._input_sc2].squeeze()
+            # Exclude "expanded" layers & squeeze.
+            self._gradient = gradient[..., :self._input_sc2].squeeze()
 
         return self._gradient
 
@@ -1372,18 +1364,11 @@ class Simulation:
         else:
             vector = vector.copy()
 
-        self.model.map.derivative_chain(vector[0, ...], self.model.property_x)
-        if self.model.case in ['HTI', 'triaxial']:
-            self.model.map.derivative_chain(
-                    vector[1, ...], self.model.property_y)
-        if self.model.case in ['VTI', 'triaxial']:
-            n = 1 if self.model.case == 'VTI' else 2
-            self.model.map.derivative_chain(
-                    vector[n, ...], self.model.property_z)
+        self._derivative_chain(vector)
 
-        # Directions (x=0, y=1, z=2) corresponding to the rows of `vector`.
-        directions = {'isotropic': [0], 'HTI': [0, 1], 'VTI': [0, 2],
-                      'triaxial': [0, 1, 2]}[self.model.case]
+        # Model properties (x=0, y=1, z=2) corresponding to the rows of
+        # `vector`, and the row used in the x-, y-, and z-directions.
+        props, rows = models._case_properties(self.model.case)
 
         # Create iterable from src/freq-list for parallel computation.
         def collect_gfield_inputs(inp, vector=vector):
@@ -1395,20 +1380,15 @@ class Simulation:
 
             # Interpolate to computational grid.
             vector = self._model_to_grid_derivative(
-                    vector, source, freq, directions=directions)
-            cvector = [v.ravel('F') for v in vector]
+                    vector, source, freq, directions=props)
 
+            # Isotropic: one value per cell; else one per cell and direction.
             if self.model.case == 'isotropic':
                 ncase = 1
-                cvector = cvector[0]
+                cvector = vector[0].ravel('F')
             else:
                 ncase = 3
-                if self.model.case == 'HTI':
-                    cvector = np.r_[cvector[0], cvector[1], cvector[0]]
-                elif self.model.case == 'VTI':
-                    cvector = np.r_[cvector[0], cvector[0], cvector[1]]
-                else:
-                    cvector = np.r_[cvector].ravel()
+                cvector = np.concatenate([vector[r].ravel('F') for r in rows])
 
             # Compute gvec = G * vector (using discretize).
             gvec = efield.grid.get_edge_inner_product_deriv(
@@ -1523,13 +1503,23 @@ class Simulation:
     def _get_conductivities(model):
         """Return conductivities in x, y, z of shape (3, *model.shape).
 
-        Missing ``property_y`` or ``property_z`` (isotropic, HTI, VTI) are
-        filled with ``property_x``.
+        Each direction takes the model property of its anisotropy case (e.g.,
+        ``property_x`` for y and z in the isotropic case).
         """
         props = [model.property_x, model.property_y, model.property_z]
-        return np.array(
-            [model.map.backward(props[0] if p is None else p) for p in props]
-        )
+        return np.array([model.map.backward(props[i])
+                         for i in models._CASE_PROPERTIES[model.case]])
+
+    def _derivative_chain(self, values):
+        """Apply in-place the derivative-chain of the property-map.
+
+        ``values`` has one row per model property, see
+        :func:`emg3d.models._case_properties`.
+        """
+        props, _ = models._case_properties(self.model.case)
+        for v, p in zip(values, props):
+            self.model.map.derivative_chain(
+                    v, getattr(self.model, 'property_'+'xyz'[p]))
 
     def _model_to_grid_derivative(self, values, source, frequency,
                                   directions=(0, 1, 2), adjoint=False):
@@ -1565,10 +1555,11 @@ class Simulation:
         source, frequency : str
             Source and frequency names, which define the computational grid.
 
-        directions : tuple, default: (0, 1, 2)
+        directions : array_like, default: (0, 1, 2)
             Directions (x=0, y=1, z=2) corresponding to the rows of
-            ``values``. Only used for forward; the adjoint is always done for
-            all three directions.
+            ``values``, e.g., the model properties from
+            :func:`emg3d.models._case_properties`. Only used for forward; the
+            adjoint is always done for all three directions.
 
         adjoint : bool, default: False
             If True, apply the adjoint (transpose), else the forward.
