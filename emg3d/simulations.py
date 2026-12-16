@@ -172,11 +172,8 @@ class Simulation:
 
     receiver_interpolation : str, default: 'cubic':
         Interpolation method to obtain the response at receiver location;
-        'cubic' or 'linear'. Cubic is more precise. However, if you are
-        interested in the gradient, you need to choose 'linear' at the moment,
-        as there are only linearly interpolated source functions. To be the
-        proper adjoint for the gradient the receiver has to be interpolated
-        linearly too.
+        'cubic' or 'linear'. Cubic is more precise. The adjoint-state gradient
+        uses the adjoint of the chosen interpolation, for both.
 
     file_dir : str, default: None
         Absolute or relative path, where temporary files should be stored. By
@@ -1030,15 +1027,6 @@ class Simulation:
         The :math:`\partial S`-part takes care of the volume-averaged model
         parameters.
 
-        .. warning::
-
-            To obtain the proper adjoint-state gradient you have to choose
-            linear interpolation for the receiver responses:
-            ``emg3d.Simulation(..., receiver_interpolation='linear')``. The
-            reason is that the point-source is the adjoint of a tri-linear
-            interpolation, so the residual should come from a linear
-            interpolation.
-
         .. note::
 
             The currently implemented gradient does only work for models
@@ -1071,16 +1059,6 @@ class Simulation:
                 gradient = self._compute_1d(gradient=True)
 
             else:             # 3D adjoint-state gradient
-
-                # Warn that cubic is not good for adjoint-state gradient.
-                if self.receiver_interpolation == 'cubic':
-                    msg = (
-                        "emg3d: Receiver responses were obtained with cubic "
-                        "interpolation. This will not yield the exact "
-                        "gradient. Change `receiver_interpolation='linear'` "
-                        "in the call to Simulation()."
-                    )
-                    warnings.warn(msg, UserWarning)
 
                 # Check limitation: No epsilon_r, mu_r.
                 var = (self.model.epsilon_r, self.model.mu_r)
@@ -1297,7 +1275,37 @@ class Simulation:
         # Residual source strength: Weighted residual, normalized by -smu0.
         strength = np.conj(residual * weight / -rfield.smu0)
 
-        # Loop over receivers, input as source.
+        # Cubic: adjoint of the cubic spline interpolation, all receivers of
+        # one type at once.
+        if self.receiver_interpolation == 'cubic':
+            irecs = self.survey._irec_types
+            coords = self.survey._rec_types_coord(source)
+            for irec, coord, electric in zip(irecs, coords, [True, False]):
+
+                # Only receivers with data.
+                finite = np.isfinite(residual[irec])
+                if not finite.any():
+                    continue
+
+                vfield = fields._point_vector_cubic(
+                    grid=grid,
+                    coordinates=tuple(c[finite] for c in coord),
+                    strength=strength[irec][finite],
+                    frequency=freq,
+                    electric=electric,
+                )
+
+                # Magnetic: Adjoint of the curl.
+                if not electric:
+                    model = self.get_model(source, frequency)
+                    vfield = fields._get_magnetic_field_adjoint(model, vfield)
+
+                # Factor -smu0 as in the source fields (get_source_field).
+                rfield.field -= rfield.smu0*vfield.field
+
+            return rfield
+
+        # Linear: Loop over receivers, input as source.
         for i, rec in enumerate(self.survey.receivers.values()):
 
             # Skip if no data.

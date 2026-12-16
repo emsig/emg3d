@@ -544,6 +544,24 @@ def test_interp_spline_3d():
     assert_allclose(out, 999)
 
 
+@pytest.mark.parametrize("order", [1, 3])
+def test_interp_spline_3d_weights(order):
+    # The separable weights must reproduce interp_spline_3d exactly.
+    rng = np.random.default_rng(13)
+    pts = (np.cumsum(rng.uniform(1, 3, 9)), np.cumsum(rng.uniform(1, 3, 7)),
+           np.cumsum(rng.uniform(1, 3, 8)))
+    values = rng.standard_normal((9, 7, 8))
+    xi = np.array([rng.uniform(p[1], p[-2], 5) for p in pts]).T
+    opts = {'order': order, 'mode': 'constant'}
+
+    out = maps.interp_spline_3d(points=pts, values=values, xi=xi, **opts)
+    wx, wy, wz = maps._interp_spline_3d_weights(pts, xi, **opts)
+    assert wx.shape == (5, 9)
+    assert wy.shape == (5, 7)
+    assert wz.shape == (5, 8)
+    assert_allclose(np.einsum('ri,rj,rk,ijk->r', wx, wy, wz, values), out)
+
+
 @pytest.mark.parametrize("njit", [True, False])
 def test_interp_volume_average(njit):
     if njit:

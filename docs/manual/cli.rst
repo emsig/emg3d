@@ -60,7 +60,7 @@ remove the comment signs to use them.
   # gridding = single
   # name = MyTestSimulation
   # file_dir = None      # For file-based comp; absolute or relative path.
-  # receiver_interpolation = cubic  # Set it to <linear> for the gradient.
+  # receiver_interpolation = cubic  # or linear
   # layered = False      # Also via `-l` or `--layered`.
 
   # Solver options

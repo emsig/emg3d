@@ -9,6 +9,13 @@ Version 1
 *latest*
 """"""""
 
+- Gradient: ``gradient`` and ``jtvec`` now use the adjoint of the cubic
+  receiver interpolation if ``receiver_interpolation='cubic'`` (default), for
+  electric and magnetic receivers. Before, they always used the adjoint of the
+  linear interpolation, and warned that the gradient is not exact with cubic
+  interpolation. It is not necessary anymore to set
+  ``receiver_interpolation='linear'`` for the gradient.
+
 
 - Simulation
 
