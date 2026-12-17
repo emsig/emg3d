@@ -41,7 +41,9 @@ Version 1
   - Added a temporary workaround for the linux test to ensure empymod is
     compiled before emg3d, see `#362
     <https://github.com/emsig/emg3d/issues/362>`_.
-  - Changed license declaration in accordance with PEP 639.
+  - Changed license declaration in accordance with PEP 639 (requires
+    ``setuptools>=77``).
+  - Dependabot keeps the GitHub Actions up to date.
   - Testing: macOS and Windows now run with all optional dependencies; fixed
     the skip markers of tests that require ``discretize`` or ``h5py``.
   - Coverage: measure subprocesses too (CLI tests; only if ``coverage>=7.10``
