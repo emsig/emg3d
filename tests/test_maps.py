@@ -566,6 +566,15 @@ def test_interp_weights(method):
     assert wz.shape == (5, 8)
     assert_allclose(np.einsum('ri,rj,rk,ijk->r', wx, wy, wz, values), out)
 
+    # Linear: one point in a direction; outside the points: nearest.
+    if method == 'linear':
+        pts1 = (np.array([5.]), pts[1], pts[2])
+        xi1 = np.array([[2., pts[1][2], pts[2][3]], [9., pts[1][-1], 0.]])
+        wx, wy, wz = maps._interp_weights(pts1, xi1, method, mode='nearest')
+        assert_allclose(wx, [[1.], [1.]])
+        assert_allclose(wy[:, [2, -1]], [[1., 0.], [0., 1.]])
+        assert_allclose(wz[:, [0, 3]], [[0., 1.], [1., 0.]])
+
 
 @pytest.mark.parametrize("njit", [True, False])
 def test_interp_volume_average(njit):

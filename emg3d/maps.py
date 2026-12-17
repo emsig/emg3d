@@ -537,7 +537,7 @@ def interp_spline_3d(points, values, xi, **kwargs):
     return sp.ndimage.map_coordinates(values, coords, **kwargs)
 
 
-def _spline_index_coords(points, xi, kind='cubic'):
+def _spline_index_coords(points, xi):
     """Return the coordinates `xi` in the index system of `points`.
 
     `map_coordinates` uses the indices of the input data (our values) as
@@ -547,7 +547,7 @@ def _spline_index_coords(points, xi, kind='cubic'):
     coords = np.empty(xi.T.shape)
     for i in range(3):
         coords[i] = sp.interpolate.interp1d(
-            points[i], np.arange(len(points[i])), kind=kind,
+            points[i], np.arange(len(points[i])), kind='cubic',
             bounds_error=False, fill_value='extrapolate'
         )(xi[:, i])
     return coords
@@ -598,8 +598,12 @@ def _interp_weights(points, xi, method='cubic', **kwargs):
 
     """
     if method == 'linear':
+        # Linear index coordinates (clamped to the outermost points).
         kwargs['order'] = 1
-    coords = _spline_index_coords(points, xi, kind=method)
+        coords = np.array([np.interp(xi[:, i], p, np.arange(len(p)))
+                           for i, p in enumerate(points)])
+    else:
+        coords = _spline_index_coords(points, xi)
     weights = []
     for i in range(3):
         nc, npts = len(points[i]), coords.shape[1]
