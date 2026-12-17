@@ -50,6 +50,11 @@ def test_BaseMesh():
     assert_allclose(grid.cell_centers_y, [101, 103])
     assert_allclose(grid.cell_centers_z, [1001.5, 1004.5])
 
+    # Invalid origins give a clear error (e.g., 'CCC' without discretize).
+    for origin in ['CCC', (0, 0), None]:
+        with pytest.raises(ValueError, match="`origin` must be three numbers"):
+            meshes.BaseMesh(h=[hx, hy, hz], origin=origin)
+
     assert_allclose(grid.shape_edges_x, [2, 3, 3])
     assert_allclose(grid.shape_edges_y, [3, 2, 3])
     assert_allclose(grid.shape_edges_z, [3, 3, 2])

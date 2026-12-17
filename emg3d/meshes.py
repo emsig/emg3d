@@ -74,8 +74,16 @@ class BaseMesh:
     def __init__(self, h, origin, **kwargs):
         """Initialize the mesh."""
 
-        # Store origin.
-        self.origin = np.array(origin)
+        # Store origin; strings such as 'CCC' only work with discretize.
+        try:
+            self.origin = np.array(origin, dtype=float)
+        except (ValueError, TypeError):
+            self.origin = np.array([])
+        if self.origin.shape != (3,):
+            raise ValueError(
+                f"`origin` must be three numbers (x, y, z); provided: "
+                f"{origin!r}. Strings such as 'CCC' require discretize."
+            )
 
         # Width of cells, cast to arrays.
         self.h = [np.array(h[0], dtype=float),
