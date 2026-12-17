@@ -18,7 +18,6 @@ Parser for the configuration file of the command-line interface.
 # the License.
 
 import os
-import warnings
 import configparser
 from pathlib import Path
 
@@ -204,18 +203,6 @@ def parse_config_file(args_dict):
         _ = all_sim.pop(key)
         simulation[key] = cfg.get('simulation', key)
 
-    # Check noise parameters => deprecated in ``simulation``, see [noise_opts]!
-    noise_kwargs = {}
-    keys = ['min_offset', 'mean_noise', 'max_offset']
-    for key in keys:
-        if cfg.has_option('simulation', key):
-            _ = all_sim.pop(key)
-            noise_kwargs[key] = cfg.getfloat('simulation', key)
-    key = 'ntype'
-    if cfg.has_option('simulation', key):
-        _ = all_sim.pop(key)
-        noise_kwargs[key] = cfg.get('simulation', key)
-
     # Ensure no keys are left.
     if all_sim:
         raise TypeError(
@@ -224,15 +211,7 @@ def parse_config_file(args_dict):
 
     # # Noise parameters  # #
 
-    if len(noise_kwargs) > 0:
-        msg = ("emg3d: `min_offset`, `max_offset`, `mean_noise`, and `ntype` "
-               "belong since v1.7.0 in their own section [noise_opts]; "
-               "providing them in [simulation] is deprecated and will be "
-               "removed in v1.9.0.")
-        warnings.warn(msg, FutureWarning)
-
-    # Check if parameter-file has a noise-section, add it otherwise.
-    # Note: values in noise_opts overwrite values from simulation.
+    noise_kwargs = {}
     if 'noise_opts' in cfg.sections():
 
         all_noise = dict(cfg.items('noise_opts'))
@@ -382,8 +361,7 @@ def parse_config_file(args_dict):
         all_grid = dict(cfg.items('gridding_opts'))
 
         # Check for lists.
-        list_keys = ['properties', 'center', 'cell_number', 'min_width_pps',
-                     'expand']
+        list_keys = ['properties', 'center', 'cell_number', 'min_width_pps']
         for key in list_keys:
             if cfg.has_option('gridding_opts', key):
                 _ = all_grid.pop(key)

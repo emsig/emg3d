@@ -362,10 +362,8 @@ def construct_mesh(frequency, properties, center, domain=None, vector=None,
     center : array_like
         Center coordinates (x, y, z). The mesh is centered around this point,
         which means that it is the location of the smallest cell. Usually this
-        is the source location. Note that from v1.9.0 the default will change:
-        until then, the center is assumed to be at the edge; from v1.9.0
-        onwards, it is assumed to be at the cell center. It can be changed via
-        the parameter ``center_on_edge``.
+        is the source location. By default, the center is at the cell center;
+        it can be put on an edge via the parameter ``center_on_edge``.
 
     domain : {tuple, list, dict, None}, optional
         Contains the survey-domain limits. This domain should include all
@@ -409,9 +407,9 @@ def construct_mesh(frequency, properties, center, domain=None, vector=None,
         ``distance``. If only one ndarray is provided it is applied to all
         dimensions.
 
-    center_on_edge : {tuple, bool, dict, None}, optional
+    center_on_edge : {tuple, bool, dict, None}, default: False
         Contains booleans defining if `center` is at the edge or at the cell
-        center. Format:
+        center (default). Format:
         ``None``, ``bool``, ``(xbool, ybool, zbool)`` or
         ``{'x': xbool, 'y': ybool, 'z': zbool}``.
 
@@ -636,25 +634,13 @@ def origin_and_widths(frequency, properties, center, domain=None, vector=None,
     lambda_from_center = kwargs.pop('lambda_from_center', False)
     pmap = kwargs.pop('mapping', 'Resistivity')
     cell_numbers = kwargs.pop('cell_numbers', good_mg_cell_nr())
-    center_on_edge = kwargs.pop('center_on_edge', "notset")
+    center_on_edge = kwargs.pop('center_on_edge', False)
     raise_error = kwargs.pop('raise_error', True)
     verb = kwargs.pop('verb', 0)
 
     # Ensure no kwargs left.
     if kwargs:
         raise TypeError(f"Unexpected **kwargs: {list(kwargs.keys())}.")
-
-    # If center_on_edge and no vector, raise FutureWarning about change.
-    if center_on_edge == 'notset':
-        if vector is None:
-            msg = (
-                "emg3d: `center` will change from being at an edge to "
-                "being at the cell center in v1.9.0. This behaviour can "
-                "be set via at `center_on_edge`. Set `center_on_edge` "
-                "specifically to suppress this warning."
-            )
-            warnings.warn(msg, FutureWarning)
-        center_on_edge = True  # Backwards compatible, until v1.9.0.
 
     # Get property map from string.
     if isinstance(pmap, str):
@@ -1312,7 +1298,7 @@ def check_mesh(mesh):
         warnings.warn(msg, UserWarning)
 
 
-def estimate_gridding_opts(gridding_opts, model, survey, input_sc2=None):
+def estimate_gridding_opts(gridding_opts, model, survey):
     """Estimate parameters for automatic gridding.
 
     Automatically determines the required gridding options from the provided
@@ -1336,7 +1322,9 @@ def estimate_gridding_opts(gridding_opts, model, survey, input_sc2=None):
     - The following parameters are estimated from the ``survey`` if not
       provided:
 
-      - ``frequency``: average (on log10-scale) of all frequencies.
+      - ``frequency``: average (on log10-scale) of all frequencies (Laplace-
+        domain values s<0 enter as the frequency 2π|s|, which has the same
+        skin depth).
       - ``center``: center of all sources.
       - ``domain``: from  ``distance`` or ``vector``, if provided, or
 
@@ -1392,11 +1380,6 @@ def estimate_gridding_opts(gridding_opts, model, survey, input_sc2=None):
     survey : Survey
         The survey; a :class:`emg3d.surveys.Survey` instance.
 
-    input_sc2 : int, default: None
-        If :func:`emg3d.models.expand_grid_model` was used, ``input_sc2``
-        corresponds to the original ``grid.shape_cells[2]``.
-        NOTE: Will be removed in v1.9.0.
-
 
     Returns
     -------
@@ -1426,8 +1409,11 @@ def estimate_gridding_opts(gridding_opts, model, survey, input_sc2=None):
     if not isinstance(gopts['mapping'], str):
         gopts['mapping'] = gopts['mapping'].name
 
-    # Frequency defaults to average frequency (log10).
-    frequency = 10**np.mean(np.log10([v for v in survey.frequencies.values()]))
+    # Frequency defaults to average frequency (log10). Laplace-domain values
+    # (negative) have the same skin depth as the frequency 2*pi*|s|.
+    freqs = np.array([v for v in survey.frequencies.values()])
+    freqs = np.where(freqs < 0, 2*np.pi*abs(freqs), freqs)
+    frequency = 10**np.mean(np.log10(freqs))
     gopts['frequency'] = gridding_opts.pop('frequency', frequency)
 
     # Center defaults to center of all sources.
@@ -1441,7 +1427,7 @@ def estimate_gridding_opts(gridding_opts, model, survey, input_sc2=None):
         vector = (
                 grid.nodes_x if 'x' in vector.lower() else None,
                 grid.nodes_y if 'y' in vector.lower() else None,
-                grid.nodes_z[:input_sc2] if 'z' in vector.lower() else None,
+                grid.nodes_z if 'z' in vector.lower() else None,
         )
     gopts['vector'] = vector
     if isinstance(vector, dict):

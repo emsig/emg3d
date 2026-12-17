@@ -2,7 +2,6 @@ from os.path import join, dirname
 
 import pytest
 import numpy as np
-import scipy as sp
 from scipy.constants import mu_0
 from numpy.testing import assert_allclose
 
@@ -123,47 +122,39 @@ class TestTensorMesh:
 
 class TestConstructMesh:
     def test_verb(self, capsys):
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            mesh = meshes.construct_mesh(1.0, 1.0, (0, 0, 0), [-1, 1], verb=1)
+        mesh = meshes.construct_mesh(1.0, 1.0, (0, 0, 0), [-1, 1], verb=1)
         out, _ = capsys.readouterr()
         assert "         == GRIDDING IN X ==" in out
         assert "         == GRIDDING IN X ==" in mesh.construct_mesh_info
 
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            mesh = meshes.construct_mesh(1.0, 1.0, (0, 0, 0), [-1, 1], verb=0)
+        mesh = meshes.construct_mesh(1.0, 1.0, (0, 0, 0), [-1, 1], verb=0)
         out, _ = capsys.readouterr()
         assert "" == out
         assert "         == GRIDDING IN X ==" in mesh.construct_mesh_info
 
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            mesh = meshes.construct_mesh(1.0, 1.0, (0, 0, 0), [-1, 1], verb=-1)
+        mesh = meshes.construct_mesh(1.0, 1.0, (0, 0, 0), [-1, 1], verb=-1)
         out, _ = capsys.readouterr()
         assert "" == out
         assert "         == GRIDDING IN X ==" in mesh.construct_mesh_info
 
         # No suitable grid warning.
         with pytest.raises(RuntimeError, match="No suitable grid found; "):
-            with pytest.warns(FutureWarning, match='`center` will change'):
-                meshes.construct_mesh(1, 1, (0, 0, 0), [-1, 1],
-                                      cell_numbers=[1, ])
+            meshes.construct_mesh(1, 1, (0, 0, 0), [-1, 1],
+                                  cell_numbers=[1, ])
 
     def test_compare_to_gow1(self):
         f = 1/np.pi
         p = 9*mu_0
         c = (1, 2, 3)
         d = [-1, 1]
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            x0, hx = meshes.origin_and_widths(f, p, c[0], d,
-                                              stretching=[1, 1.3])
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            y0, hy = meshes.origin_and_widths(f, p, c[1], d,
-                                              stretching=[1.5, 1])
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            z0, hz = meshes.origin_and_widths(f, p, c[2], d, stretching=[1, 1])
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m = meshes.construct_mesh(
-                    f, [p, p, p, p], c, d,
-                    stretching=([1, 1.3], [1.5, 1], [1, 1]))
+        x0, hx = meshes.origin_and_widths(f, p, c[0], d,
+                                          stretching=[1, 1.3])
+        y0, hy = meshes.origin_and_widths(f, p, c[1], d,
+                                          stretching=[1.5, 1])
+        z0, hz = meshes.origin_and_widths(f, p, c[2], d, stretching=[1, 1])
+        m = meshes.construct_mesh(
+                f, [p, p, p, p], c, d,
+                stretching=([1, 1.3], [1.5, 1], [1, 1]))
 
         assert_allclose(m.origin, (x0, y0, z0))
         assert_allclose(m.h[0], hx)
@@ -171,10 +162,9 @@ class TestConstructMesh:
         assert_allclose(m.h[2], hz)
 
         # As dict
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m = meshes.construct_mesh(
-                    f, [p, p, p, p], c, d,
-                    stretching={'x': [1, 1.3], 'y': [1.5, 1], 'z': [1, 1]})
+        m = meshes.construct_mesh(
+                f, [p, p, p, p], c, d,
+                stretching={'x': [1, 1.3], 'y': [1.5, 1], 'z': [1, 1]})
 
         assert_allclose(m.origin, (x0, y0, z0))
         assert_allclose(m.h[0], hx)
@@ -183,25 +173,22 @@ class TestConstructMesh:
 
     def test_compare_to_gow2(self):
         vz = np.arange(100)[::-1]*-20
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            x0, hx = meshes.origin_and_widths(
-                    0.77, [0.3, 1, 2], 0, [-1000, 1000],
-                    min_width_limits=[20, 40])
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            y0, hy = meshes.origin_and_widths(
-                    0.77, [0.3, 2, 1], 0, [-2000, 2000],
-                    min_width_limits=[20, 40])
+        x0, hx = meshes.origin_and_widths(
+                0.77, [0.3, 1, 2], 0, [-1000, 1000],
+                min_width_limits=[20, 40])
+        y0, hy = meshes.origin_and_widths(
+                0.77, [0.3, 2, 1], 0, [-2000, 2000],
+                min_width_limits=[20, 40])
         z0, hz = meshes.origin_and_widths(
                 0.77, [0.3, 2, 1e8], 0, vector=vz, min_width_limits=[20, 40])
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m = meshes.construct_mesh(
-                    frequency=0.77,
-                    properties=[0.3, 1, 2, 2, 1, 2, 1e8],
-                    center=(0, 0, 0),
-                    domain=([-1000, 1000], [-2000, 2000], None),
-                    vector=(None, None, vz),
-                    min_width_limits=[20, 40],
-                    )
+        m = meshes.construct_mesh(
+                frequency=0.77,
+                properties=[0.3, 1, 2, 2, 1, 2, 1e8],
+                center=(0, 0, 0),
+                domain=([-1000, 1000], [-2000, 2000], None),
+                vector=(None, None, vz),
+                min_width_limits=[20, 40],
+                )
 
         assert_allclose(m.origin, (x0, y0, z0))
         assert_allclose(m.h[0], hx)
@@ -209,15 +196,14 @@ class TestConstructMesh:
         assert_allclose(m.h[2], hz)
 
         # As dict
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m = meshes.construct_mesh(
-                    frequency=0.77,
-                    properties=[0.3, 1, 2, 2, 1, 2, 1e8],
-                    center=(0, 0, 0),
-                    domain={'x': [-1000, 1000], 'y': [-2000, 2000], 'z': None},
-                    vector={'x': None, 'y': None, 'z': vz},
-                    min_width_limits=[20, 40],
-                    )
+        m = meshes.construct_mesh(
+                frequency=0.77,
+                properties=[0.3, 1, 2, 2, 1, 2, 1e8],
+                center=(0, 0, 0),
+                domain={'x': [-1000, 1000], 'y': [-2000, 2000], 'z': None},
+                vector={'x': None, 'y': None, 'z': vz},
+                min_width_limits=[20, 40],
+                )
 
         assert_allclose(m.origin, (x0, y0, z0))
         assert_allclose(m.h[0], hx)
@@ -225,24 +211,20 @@ class TestConstructMesh:
         assert_allclose(m.h[2], hz)
 
     def test_compare_to_gow3(self):
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            x0, hx = meshes.origin_and_widths(
-                    0.2, [1, 1], -423, [-3333, 222], min_width_limits=20)
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            y0, hy = meshes.origin_and_widths(
-                    0.2, [1.0, 2.0], 16, [-1234, 8956], min_width_limits=20)
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            z0, hz = meshes.origin_and_widths(
-                    0.2, [1.0, 3.0], -33.3333, [-100, 100],
-                    min_width_limits=20)
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m = meshes.construct_mesh(
-                    frequency=0.2,
-                    properties=[1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0],
-                    center=(-423, 16, -33.3333),
-                    domain=([-3333, 222], [-1234, 8956], [-100, 100]),
-                    min_width_limits=20,
-                    )
+        x0, hx = meshes.origin_and_widths(
+                0.2, [1, 1], -423, [-3333, 222], min_width_limits=20)
+        y0, hy = meshes.origin_and_widths(
+                0.2, [1.0, 2.0], 16, [-1234, 8956], min_width_limits=20)
+        z0, hz = meshes.origin_and_widths(
+                0.2, [1.0, 3.0], -33.3333, [-100, 100],
+                min_width_limits=20)
+        m = meshes.construct_mesh(
+                frequency=0.2,
+                properties=[1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0],
+                center=(-423, 16, -33.3333),
+                domain=([-3333, 222], [-1234, 8956], [-100, 100]),
+                min_width_limits=20,
+                )
 
         assert_allclose(m.origin, (x0, y0, z0), atol=1e-3)
         assert_allclose(m.h[0], hx)
@@ -250,15 +232,14 @@ class TestConstructMesh:
         assert_allclose(m.h[2], hz)
 
         # As dict.
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m = meshes.construct_mesh(
-                    frequency=0.2,
-                    properties=[1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0],
-                    center=(-423, 16, -33.3333),
-                    domain={'x': [-3333, 222], 'y': [-1234, 8956],
-                            'z': [-100, 100]},
-                    min_width_limits=20,
-                    )
+        m = meshes.construct_mesh(
+                frequency=0.2,
+                properties=[1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0],
+                center=(-423, 16, -33.3333),
+                domain={'x': [-3333, 222], 'y': [-1234, 8956],
+                        'z': [-100, 100]},
+                min_width_limits=20,
+                )
 
         assert_allclose(m.origin, (x0, y0, z0), atol=1e-3)
         assert_allclose(m.h[0], hx)
@@ -268,10 +249,8 @@ class TestConstructMesh:
     def test_compare_to_gow4(self):
         inp = {'frequency': 1.234, 'center': (0, 0, 0),
                'domain': ([-100, 100], [-100, 100], [-100, 100])}
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m3 = meshes.construct_mesh(properties=[0.3, 1.0, 1e8], **inp)
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            m4 = meshes.construct_mesh(properties=[0.3, 1e8, 1.0, 1e8], **inp)
+        m3 = meshes.construct_mesh(properties=[0.3, 1.0, 1e8], **inp)
+        m4 = meshes.construct_mesh(properties=[0.3, 1e8, 1.0, 1e8], **inp)
 
         assert_allclose(m3.origin, m4.origin)
         assert_allclose(m3.h[0], m4.h[0])
@@ -306,9 +285,9 @@ class TestOriginAndWidths:
         assert "No suitable grid found; relax your criteria." in outstr
 
     def test_basics(self, capsys):
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            x0, hx = meshes.origin_and_widths(
-                1/np.pi, 9*mu_0, 0.0, [-1, 1], stretching=[1, 1], verb=1)
+        x0, hx = meshes.origin_and_widths(
+            1/np.pi, 9*mu_0, 0.0, [-1, 1], stretching=[1, 1], verb=1,
+            center_on_edge=True)
         out, _ = capsys.readouterr()
 
         assert_allclose(x0, -20)
@@ -319,27 +298,19 @@ class TestOriginAndWidths:
         assert "Comp. dom. DC  [m] : -19.8 - 19.8" in out
         assert "Final extent   [m] : -20.0 - 20.0" in out
         assert "Cell widths    [m] : 1.0 / 1.0 / 1.0  [min(DS) / m" in out
-        # For scipy<1.15, mu_0 was not precise to double precision. This
-        # funnily changed the output of this test.
-        # Remove if-else once minimum SciPy = 1.15
-        if int(sp.__version__.split('.')[1]) < 15:
-            assert "Number of cells    : 40 (4 / 36 / 0)  [Total (DS/" in out
-        else:
-            assert "Number of cells    : 40 (2 / 38 / 0)  [Total (DS/" in out
+        assert "Number of cells    : 40 (2 / 38 / 0)  [Total (DS/" in out
         assert "Max stretching     : 1.000 (1.000) / 1.000  [DS (" in out
 
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            _ = meshes.origin_and_widths(
-                    1/np.pi, [8.9*mu_0, 9*mu_0], 0.0, [-1, 1],
-                    stretching=[1, 1], verb=1)
+        _ = meshes.origin_and_widths(
+                1/np.pi, [8.9*mu_0, 9*mu_0], 0.0, [-1, 1],
+                stretching=[1, 1], verb=1)
         out, _ = capsys.readouterr()
 
         assert "2.98 / 3.00  [corr. to `properties`]" in out
 
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            _ = meshes.origin_and_widths(
-                    1/np.pi, [8.9*mu_0, 9*mu_0, 9.1*mu_0], 0.0, [-1, 1],
-                    stretching=[1, 1], verb=1)
+        _ = meshes.origin_and_widths(
+                1/np.pi, [8.9*mu_0, 9*mu_0, 9.1*mu_0], 0.0, [-1, 1],
+                stretching=[1, 1], verb=1)
         out, _ = capsys.readouterr()
 
         assert "2.98 / 3.00 / 3.02  [corr. to `properties`]" in out
@@ -348,8 +319,7 @@ class TestOriginAndWidths:
         inp = {'frequency': 1/np.pi, 'properties': 9*mu_0, 'center': 0.0,
                'stretching': [1, 1.5]}
 
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            x01, hx1 = meshes.origin_and_widths(domain=[-1, 1], **inp)
+        x01, hx1 = meshes.origin_and_widths(domain=[-1, 1], **inp)
 
         x01b, hx1b = meshes.origin_and_widths(  # vector will be set to None
                 domain=[-1, 1], vector=[-2, -1, 0], **inp)
@@ -385,15 +355,15 @@ class TestOriginAndWidths:
         assert_allclose(hx3, hx4)  # second grid is shifted because of ss
 
     def test_status_quo_with_all(self, capsys):
-        # Defaults.
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            meshes.origin_and_widths(
-                frequency=0.2,
-                properties=[0.3, 1, 50],
-                center=-950,
-                domain=[-2000, -1000],
-                verb=1,
-            )
+        # Defaults (except center on edge).
+        meshes.origin_and_widths(
+            frequency=0.2,
+            properties=[0.3, 1, 50],
+            center=-950,
+            domain=[-2000, -1000],
+            center_on_edge=True,
+            verb=1,
+        )
 
         out, _ = capsys.readouterr()
 
@@ -435,14 +405,14 @@ class TestOriginAndWidths:
         assert "Max stretching     : 1.000 (1.000) / 1.258" in out
 
         # High frequencies.
-        with pytest.warns(FutureWarning, match='`center` will change'):
-            _, _, out = meshes.origin_and_widths(
-                frequency=1e8,
-                properties=[5, 1, 50],
-                center=0,
-                domain=[-1, 1],
-                verb=-1,
-            )
+        _, _, out = meshes.origin_and_widths(
+            frequency=1e8,
+            properties=[5, 1, 50],
+            center=0,
+            domain=[-1, 1],
+            center_on_edge=True,
+            verb=-1,
+        )
 
         assert "Skin depth     [m] : 0.113 / 0.050 / 0.356" in out
         assert "Survey dom. DS [m] : -1.000 - 1.000" in out
@@ -718,6 +688,13 @@ class TestEstimateGriddingOpts():
         assert_allclose(gdict['domain']['y'], (600, 5400))
         assert_allclose(gdict['domain']['z'], (-3651, -651))
         assert_allclose(gdict['properties'], [100000, 10, 10, 10, 10, 10, 10])
+
+    def test_laplace_frequency(self):
+        # Laplace-domain values s<0 enter as 2*pi*|s| (same skin depth).
+        survey = emg3d.Survey(
+                self.sources, self.receivers, (1.0, -10/(2*np.pi)))
+        gdict = meshes.estimate_gridding_opts({}, self.model, survey)
+        assert_allclose(gdict['frequency'], np.sqrt(10))
 
     def test_mapping_vector(self):
         gridding_opts = {

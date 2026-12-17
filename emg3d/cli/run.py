@@ -94,15 +94,6 @@ def simulation(args_dict):
             logger.debug(minfo.split('\n')[1])
             sim.model = model['model']
 
-            # Expand model if necessary.
-            # Deprecated, will be removed in v1.9.0.
-            gopts = cfg['simulation_options']['gridding_opts']
-            expand = gopts.pop('expand', None)
-            if expand is not None:
-                interface = gopts.pop('seasurface', 0.0)
-                sim.model = models.expand_grid_model(
-                        sim.model, expand, interface)
-
         # Set layered according to user input if it differs.
         layered = cfg['simulation_options'].get('layered', False)
         if sim.layered != layered:

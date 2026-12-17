@@ -268,25 +268,26 @@ class TestParser:
             f.write("gridding=fancything\n")
             f.write("name=PyTest simulation\n")
             f.write("file_dir=here\n")
-            f.write("min_offset=1320\n")
-            f.write("max_offset=5320\n")
-            f.write("mean_noise=1.0\n")
-            f.write("ntype=gaussian_uncorrelated")
 
         args_dict = self.args_dict.copy()
         args_dict['config'] = config
-        with pytest.warns(FutureWarning, match='in their own section'):
-            cfg, term = cli.parser.parse_config_file(args_dict)
+        cfg, term = cli.parser.parse_config_file(args_dict)
         sim_opts = cfg['simulation_options']
-        noise_kwargs = cfg['noise_kwargs']
         assert sim_opts['max_workers'] == 5
         assert sim_opts['gridding'] == 'fancything'
         assert sim_opts['name'] == "PyTest simulation"
-        assert noise_kwargs['min_offset'] == 1320.0
-        assert noise_kwargs['max_offset'] == 5320.0
-        assert noise_kwargs['mean_noise'] == 1.0
-        assert noise_kwargs['ntype'] == 'gaussian_uncorrelated'
+        assert cfg['noise_kwargs'] == {}
         assert sim_opts['file_dir'] == 'here'
+
+        # Noise parameters belong into [noise_opts] (removed in v1.10.0).
+        with pytest.raises(TypeError, match="Unexpected parameter in"):
+            with open(config, 'a') as f:
+                f.write("min_offset=1320\n")
+            args_dict = self.args_dict.copy()
+            args_dict['config'] = config
+            _ = cli.parser.parse_config_file(args_dict)
+        with open(config, 'w') as f:
+            f.write("[simulation]\n")
         with pytest.raises(KeyError, match="receiver_interpolation"):
             assert sim_opts['receiver_interpolation'] == 'linear'
 
@@ -458,7 +459,6 @@ class TestParser:
             f.write("center=0, 0, -500\n")
             f.write("cell_number=20, 40, 80, 100\n")
             f.write("min_width_pps=2, 3, 4\n")
-            f.write("expand=1, 2\n")
             f.write("center_on_edge=False; False; True")
 
         args_dict = self.args_dict.copy()
@@ -486,7 +486,6 @@ class TestParser:
         assert check['center'] == [0, 0, -500]
         assert check['cell_number'] == [20, 40, 80, 100]
         assert check['min_width_pps'] == [2, 3, 4]
-        assert check['expand'] == [1, 2]
         assert check['center_on_edge']['x'] is False
         assert check['center_on_edge']['y'] is False
         assert check['center_on_edge']['z'] is True
@@ -758,15 +757,13 @@ class TestRun:
         assert res['n_observations'] == 4
 
     @pytest.mark.skipif(h5py is None, reason="h5py not installed.")
-    def test_expand(self, tmpdir):
+    def test_load_clean(self, tmpdir):
 
         # Write a config file; remove_empty=False (default)
         config = os.path.join(tmpdir, 'emg3d.cfg')
         with open(config, 'w') as f:
             f.write("[gridding_opts]\n")
             f.write("center_on_edge=True\n")
-            f.write("expand=2, 3\n")
-            f.write("seasurface=8000.0\n")
 
         # Store survey and model.
         self.survey.to_file(os.path.join(tmpdir, 'survey.npz'), verb=1)
@@ -778,8 +775,7 @@ class TestRun:
         args_dict['config'] = os.path.join(tmpdir, 'emg3d.cfg')
         args_dict['path'] = tmpdir
         args_dict['save'] = 'simulation1.h5'
-        with pytest.warns(FutureWarning, match='A property-complete'):
-            cli.run.simulation(args_dict.copy())
+        cli.run.simulation(args_dict.copy())
 
         # Replace / add dicts
         s = emg3d.Simulation.from_file(os.path.join(tmpdir, 'simulation1.h5'))
@@ -802,10 +798,7 @@ class TestRun:
         # Ensure model has changed.
         assert s1.model.property_z is None
         assert s2.model.property_z is not None
-        assert_allclose(s1.model.property_x[..., -1],
-                        s2.model.property_z[..., -1])
-        assert_allclose(s1.model.property_x[..., :-1]*2,
-                        s2.model.property_z[..., :-1])
+        assert_allclose(s1.model.property_x*2, s2.model.property_z)
         assert s1._dict_efield == {'bla': 1.0}  # Made-up one
         assert s1._dict_bfield == {'2': 3.4}    # Made-up one
         assert s2._dict_efield == {'TxED-1': {'f-1': None}}  # Re-created
