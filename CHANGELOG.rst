@@ -40,9 +40,22 @@ Version 1
     <https://github.com/gonza-jpa>`_ in `#364
     <https://github.com/emsig/emg3d/issues/364>`_.
 
+  - Bug fix: ``gradient``, ``jtvec``, and ``jvec`` in the Laplace domain
+    (negative frequencies). ``gradient`` and ``jtvec`` failed, and ``jvec``
+    returned wrong values, as it solved in the frequency domain.
+
+  - Bug fix: ``misfit`` returns a float, as documented. Before, it returned a
+    0-d array; a simulation with a computed misfit could therefore not be
+    saved to JSON, and after loading from h5 or npz the misfit was a
+    ``memoryview``.
+
 - ``discretize`` is not required anymore by any emg3d function (before:
   ``gradient``, ``jtvec``, ``jvec``, and ``TxMagneticPoint``). If installed,
   ``TensorMesh`` provides its additional features, such as plotting.
+
+- ``BaseMesh`` (``TensorMesh`` without discretize) raises a clear error for an
+  invalid ``origin``, e.g., strings such as ``'CCC'``, which require
+  discretize.
 
 - Minimum SciPy version is now 1.15 (following SPEC 0).
 

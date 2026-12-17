@@ -713,7 +713,7 @@ class TestLayeredSimulation():
 
 @pytest.mark.filterwarnings("ignore:.*lead to deadlocks*:DeprecationWarning")
 @pytest.mark.skipif(xarray is None, reason="xarray not installed.")
-def test_misfit():
+def test_misfit(tmpdir):
     data = 1
     syn = 5
     rel_err = 0.05
@@ -743,6 +743,15 @@ def test_misfit():
     simulation.compute = dummy  # => switch of compute()
 
     assert_allclose(simulation.misfit, misfit)
+    assert isinstance(simulation.misfit, float)
+
+    # Misfit is a float also after a round trip (JSON failed before).
+    for ext in ['json', 'npz'] + (['h5'] if h5py else []):
+        fname = os.path.join(tmpdir, f'sim.{ext}')
+        simulation.to_file(fname, what='results', verb=0)
+        sim2 = simulations.Simulation.from_file(fname, verb=0)
+        assert isinstance(sim2.misfit, float)
+        assert_allclose(sim2.misfit, misfit)
 
     # Missing noise_floor / std.
     survey = emg3d.Survey(sources, receivers, 100)
@@ -1152,8 +1161,10 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
 def test_jvec_jtvec_vs_fd_receiver_interpolation(interpolation):
     # jvec and jtvec against central finite differences for electric and
     # magnetic receivers (rotated), for linear and cubic receiver
-    # interpolation. With cubic, emg3d v1.9.1 used the adjoint of the linear
-    # interpolation in jtvec, which gave errors of O(1e-3) to O(1e-1).
+    # interpolation, in the frequency and in the Laplace domain. With cubic,
+    # emg3d v1.9.1 used the adjoint of the linear interpolation in jtvec,
+    # which gave errors of O(1e-3) to O(1e-1). In the Laplace domain, jvec
+    # was wrong and jtvec failed up to emg3d v1.9.1.
     hx = np.r_[400, 300, 200*np.ones(12), 300, 400]
     hz = np.r_[400, 200*np.ones(14), 400]
     grid = emg3d.TensorMesh([hx, hx, hz], origin=(-1900, -1900, -2600))
@@ -1171,7 +1182,8 @@ def test_jvec_jtvec_vs_fd_receiver_interpolation(interpolation):
                 (x, -63, -40, 90-10*i, 7*i))
     survey = emg3d.Survey(
         sources=emg3d.TxElectricDipole((-900, 0, -150, 20, 0), length=100.0),
-        receivers=receivers, frequencies=1.0, noise_floor=1.0,
+        receivers=receivers, frequencies={'f': 1.0, 's': -1.0},
+        noise_floor=1.0,
     )
 
     def sim(m):

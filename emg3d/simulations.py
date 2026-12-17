@@ -550,6 +550,8 @@ class Simulation:
         for name in data:
             if name in inp.keys():
                 setattr(out, '_'+name, inp.pop(name))
+        if out._misfit is not None:
+            out._misfit = float(out._misfit)
 
         return out
 
@@ -1214,9 +1216,10 @@ class Simulation:
 
             # Get weights, calculate misfit.
             weights = self.data['weights']
-            self._misfit = np.sum(weights*(residual.conj()*residual)).real/2
+            misfit = np.sum(weights*(residual.conj()*residual)).real/2
+            self._misfit = float(misfit)
 
-        return self._misfit.data
+        return self._misfit
 
     def _bcompute(self):
         """Compute bfields asynchronously for all sources and frequencies."""
@@ -1273,8 +1276,11 @@ class Simulation:
         # Initiate empty residual source field.
         rfield = fields.Field(grid, frequency=freq)
 
-        # Residual source strength: Weighted residual, normalized by -smu0.
-        strength = np.conj(residual * weight / -rfield.smu0)
+        # Residual source strength: Conjugate weighted residual, normalized by
+        # smu0 (the source field becomes -conj(residual*weight)).
+        strength = np.conj(residual * weight) / rfield.smu0
+        if freq < 0:  # Laplace domain: real fields (data are stored complex).
+            strength = strength.real
 
         # Receiver indices and absolute coordinates (also of relative
         # receivers) per receiver type, as in the forward modelling.
@@ -1384,7 +1390,7 @@ class Simulation:
 
             # G * vector: Volume-averaged vector on the edges (adjoint of the
             # edge-to-cell averaging of the gradient), times the field.
-            gvec = fields.Field(efield.grid, frequency=efield.frequency)
+            gvec = fields.Field(efield.grid, frequency=efield._frequency)
             maps._interp_edges_to_vol_averages_adj(
                     ex=gvec.fx, ey=gvec.fy, ez=gvec.fz,
                     volumes=efield.grid.cell_volumes.reshape(
@@ -1396,7 +1402,7 @@ class Simulation:
             gfield = fields.Field(
                 grid=efield.grid,
                 data=-efield.smu0*gvec,  # -iwu: To get complete source field.
-                frequency=efield.frequency
+                frequency=efield._frequency  # Signed: Laplace domain if < 0.
             )
 
             data = {
