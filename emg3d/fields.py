@@ -772,6 +772,7 @@ def _point_vector_magnetic(grid, coordinates, frequency):
         grid=grid,
         coordinates=tuple(np.atleast_1d(c) for c in coordinates),
         strength=np.ones(1),
+        frequency=frequency,  # Same dtype (real in the Laplace domain).
         electric=False,
         method='linear',
     )

@@ -601,7 +601,7 @@ class TestPointVectorMagnetic:
                         -vfield.fy[2:-1, 2:-1, 2:-1].ravel())
 
     @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
-    @pytest.mark.parametrize("frequency", [None, 1.0])
+    @pytest.mark.parametrize("frequency", [None, 1.0, -1.0])
     def test_vs_discretize(self, frequency):
         # Linear face interpolation and edge curl of discretize.
         rng = np.random.default_rng(11)
