@@ -43,6 +43,8 @@ Version 1
   ``gradient``, ``jtvec``, ``jvec``, and ``TxMagneticPoint``). If installed,
   ``TensorMesh`` provides its additional features, such as plotting.
 
+- Minimum SciPy version is now 1.15 (following SPEC 0).
+
 - Multiprocessing: Python 3.14 changed the default start method of worker
   processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use
   ``'spawn'``). emg3d works with all three. Scripts that compute in parallel

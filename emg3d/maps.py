@@ -24,13 +24,10 @@ Interpolation routines mapping values between different grids.
 import numba as nb
 import numpy as np
 import scipy as sp
-# Remove if-else once minimum SciPy = 1.15
-if int(sp.__version__.split('.')[1]) < 15:
-    interpnd = sp.interpolate.interpnd
-else:
-    interpnd = sp.interpolate._interpnd
 
 from emg3d.core import _numba_setting
+
+interpnd = sp.interpolate._interpnd
 
 __all__ = ['BaseMap', 'MapConductivity', 'MapLgConductivity',
            'MapLnConductivity', 'MapResistivity', 'MapLgResistivity',
