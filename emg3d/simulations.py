@@ -22,7 +22,6 @@ a high-level, specialised modelling tool for the end user.
 # the License.
 
 import os
-import warnings
 import itertools
 from pathlib import Path
 from copy import deepcopy
@@ -136,13 +135,6 @@ class Simulation:
           containing one or several of ``'x'``, ``'y'``, and ``'z'``. In these
           cases the corresponding dimension of the input mesh is provided as
           vector. See :func:`emg3d.meshes.estimate_gridding_opts`.
-        - ``expand``: in the format of ``[property_sea, property_air]``; if
-          provided, the input model is expanded up to the seasurface with sea
-          water, and an air layer is added. The actual height of the seasurface
-          can be defined with the key ``seasurface``. See
-          :func:`emg3d.models.expand_grid_model`.
-          NOTE: ``expand`` is deprecated in v1.7.0, and will be removed in
-          v1.9.0. A property-complete model has to be provided.
 
     solver_opts : dict, default: {'verb': 1'}
         Passed through to :func:`emg3d.solver.solve`. The dict can contain any
@@ -462,7 +454,6 @@ class Simulation:
             'receiver_interpolation': self.receiver_interpolation,
             'tol_gradient': self.tol_gradient,
             'file_dir': self.file_dir,
-            '_input_sc2': self._input_sc2,
         }
 
         # Clean unwanted data if plain.
@@ -516,9 +507,7 @@ class Simulation:
         cls_inp['gridding_opts'] = inp.pop('gridding_opts', {})
         cls_inp['survey'] = surveys.Survey.from_dict(cls_inp['survey'])
         cls_inp['model'] = models.Model.from_dict(cls_inp['model'])
-        input_sc2 = inp.pop('_input_sc2', False)
-        if input_sc2:
-            cls_inp['_input_sc2'] = input_sc2
+        inp.pop('_input_sc2', None)  # Removed in v1.10.0; in older files.
         cls_inp['receiver_interpolation'] = inp.pop(
                 'receiver_interpolation', 'cubic')
         cls_inp['file_dir'] = inp.pop('file_dir', None)
@@ -1118,8 +1107,8 @@ class Simulation:
             # `mapping` is something else than conductivity).
             self._derivative_chain(gradient)
 
-            # Exclude "expanded" layers & squeeze.
-            self._gradient = gradient[..., :self._input_sc2].squeeze()
+            # Squeeze.
+            self._gradient = gradient.squeeze()
 
         return self._gradient
 
@@ -1271,6 +1260,7 @@ class Simulation:
         # Get values for this source and frequency.
         grid = self.get_grid(source, frequency)
         residual = self.data.residual.loc[source, :, frequency].data
+        synthetic = self.data.synthetic.loc[source, :, frequency].data
         weight = self.data.weights.loc[source, :, frequency].data
 
         # Initiate empty residual source field.
@@ -1289,8 +1279,9 @@ class Simulation:
 
         for irec, coord, electric in zip(irecs, coords, [True, False]):
 
-            # Only receivers with data.
-            finite = np.isfinite(residual[irec])
+            # Only receivers with data (synthetic data are NaN for receivers
+            # outside the grid; relevant for jtvec with a provided vector).
+            finite = np.isfinite(residual[irec]) & np.isfinite(synthetic[irec])
             if not finite.any():
                 continue
 
@@ -1750,10 +1741,6 @@ class Simulation:
     def _set_model(self, model, kwargs):
         """Set self.model and self.gridding_opts."""
 
-        # Store original input_sc2. Undocumented.
-        # This should eventually be replaced by an `active_cells` mask.
-        self._input_sc2 = kwargs.pop('_input_sc2', model.shape[2])
-
         # Get gridding_opts from kwargs.
         gridding_opts = kwargs.pop('gridding_opts', {})
 
@@ -1773,28 +1760,10 @@ class Simulation:
 
         # If 'source', 'frequency', 'both', 'single' => automatic gridding.
         else:
-            g_opts = gridding_opts.copy()
-
-            # Expand model by water and air if required.
-            expand = g_opts.pop('expand', None)
-            if expand is not None:
-                msg = ("emg3d: `expand` is deprecated and will be removed in "
-                       "v1.9.0. A property-complete model has to be provided.")
-                warnings.warn(msg, FutureWarning)
-
-                try:
-                    interface = g_opts['seasurface']
-                except KeyError as e:
-                    msg = ("`g_opts['seasurface']` is required if "
-                           "`g_opts['expand']` is provided.")
-                    raise KeyError(msg) from e
-
-                model = models.expand_grid_model(model, expand, interface)
-
             # Get automatic gridding input.
             # Estimate the parameters from survey and model if not provided.
             gridding_opts = meshes.estimate_gridding_opts(
-                    g_opts, model, self.survey, self._input_sc2)
+                    gridding_opts.copy(), model, self.survey)
 
         self.gridding_opts = gridding_opts
         self.model = model

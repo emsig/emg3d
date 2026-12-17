@@ -6,83 +6,89 @@ Version 1
 ~~~~~~~~~
 
 
-*latest*
-""""""""
+v1.10.x
+"""""""
 
+
+v1.10.0 : Cubic rec for gradients
+---------------------------------
+
+**2026-12-17**
+
+- Adjoint-state gradient (``gradient``, ``jtvec``, ``jvec``)
+
+  - Bug fix: Inconsistent with the forward modelling if a computational grid
+    differs from the model grid. The model is interpolated by volume averaging
+    of log-conductivity (geometric mean), but the gradient was mapped back
+    with the adjoint of linear volume averaging (``jvec``: linear
+    interpolation). Errors ranged from below 1 % to orders of magnitude,
+    including sign changes, largest at strong contrasts such as the air-earth
+    interface. Air cells next to the earth now get a non-negligible gradient;
+    keep them fixed in inversions, as is common practice. Reported by
+    `Gonzalo Pérez <https://github.com/gonza-jpa>`_ in `#364
+    <https://github.com/emsig/emg3d/issues/364>`_.
+  - Adjoint of the cubic receiver interpolation (default), for electric and
+    magnetic receivers. Before, the adjoint of the linear interpolation was
+    always used (with a warning for cubic); ``receiver_interpolation='linear'``
+    is not needed anymore. The CLI uses for the gradient the interpolation of
+    the configuration file (default cubic) instead of linear.
+  - Bug fix: Laplace domain. ``gradient`` and ``jtvec`` failed; ``jvec``
+    returned wrong values (it solved in the frequency domain).
+  - Bug fix: ``jtvec`` ignores receivers outside the grid (NaN synthetic data)
+    also for a finite input vector; before, they contributed with linear
+    interpolation.
+  - Faster with linear receiver interpolation (all receivers at once).
+
+- ``discretize`` is not required anymore by any function (before:
+  ``gradient``, ``jtvec``, ``jvec``, ``TxMagneticPoint``); if installed,
+  ``TensorMesh`` provides its additional features, such as plotting.
+  ``TxMagneticPoint`` in the outermost cell differs from before (the curl of
+  emg3d excludes the boundary faces, as for magnetic receivers). Without
+  discretize, an invalid ``origin`` (e.g., ``'CCC'``) raises a clear error.
 
 - Simulation
 
-  - ``gradient`` and ``jtvec`` use now the adjoint of the cubic receiver
-    interpolation if ``receiver_interpolation='cubic'`` (default), for
-    electric and magnetic receivers. Before, they always used the adjoint of
-    the linear interpolation, and warned that the gradient is not exact with
-    cubic interpolation. It is not necessary anymore to set
-    ``receiver_interpolation='linear'`` for the gradient.
+  - Bug fix: ``misfit`` returns a float, as documented, not a 0-d array (which
+    could not be saved to JSON, and loaded as ``memoryview`` from h5/npz).
+  - Bug fix: Automatic gridding with Laplace-domain frequencies (the default
+    gridding frequency was NaN; ``gridding='single'``/``'source'`` failed).
+    A value s<0 enters as the frequency 2π|s|, which has the same skin depth.
 
-  - CLI: The gradient uses the receiver interpolation of the configuration
-    file, as the forward modelling does; by default cubic. Before, it was
-    set to linear if not provided.
+- Deprecations completed (announced for v1.9.0):
 
-  - Bug fix: ``gradient``, ``jtvec``, and ``jvec`` were not consistent with
-    the forward modelling if a computational grid differs from the model grid
-    (e.g., with ``gridding='single'``, ``'frequency'``, ``'source'``, or
-    ``'both'``). The model is interpolated to the computational grid with
-    volume averaging of the logarithm of conductivity (geometric mean), but
-    the gradient was mapped back with the adjoint of linear volume averaging
-    (and ``jvec`` interpolated linearly). Depending on model and grids, this
-    caused errors from below 1 % to orders of magnitude, including sign
-    changes, largest around strong contrasts such as the air-earth interface.
-    They are now consistent with the log-volume averaging, for all mappings
-    and anisotropy cases. Note that cells of very low conductivity (air) next
-    to the earth now get a non-negligible gradient (before it was nearly
-    zero); keep them fixed in inversions, as is common practice. Reported by
-    `Gonzalo Pérez
-    <https://github.com/gonza-jpa>`_ in `#364
-    <https://github.com/emsig/emg3d/issues/364>`_.
+  - Default ``center_on_edge=False``: the center of ``construct_mesh`` and
+    ``origin_and_widths`` (hence of the automatic gridding) is at the cell
+    center, not on an edge. Set ``center_on_edge=True`` to get the previous
+    grids.
+  - Removed ``expand`` in ``gridding_opts`` (``Simulation``, CLI); provide a
+    property-complete model, e.g., with ``emg3d.models.expand_grid_model``.
+  - Removed ``input_sc2`` of ``emg3d.meshes.estimate_gridding_opts``.
+  - CLI: Removed noise parameters in ``[simulation]``; use ``[noise_opts]``.
 
-  - Bug fix: ``gradient``, ``jtvec``, and ``jvec`` in the Laplace domain
-    (negative frequencies). ``gradient`` and ``jtvec`` failed, and ``jvec``
-    returned wrong values, as it solved in the frequency domain.
-
-  - Bug fix: ``misfit`` returns a float, as documented. Before, it returned a
-    0-d array; a simulation with a computed misfit could therefore not be
-    saved to JSON, and after loading from h5 or npz the misfit was a
-    ``memoryview``.
-
-- ``discretize`` is not required anymore by any emg3d function (before:
-  ``gradient``, ``jtvec``, ``jvec``, and ``TxMagneticPoint``). If installed,
-  ``TensorMesh`` provides its additional features, such as plotting.
-
-- ``BaseMesh`` (``TensorMesh`` without discretize) raises a clear error for an
-  invalid ``origin``, e.g., strings such as ``'CCC'``, which require
-  discretize.
-
-- Minimum SciPy version is now 1.15 (following SPEC 0).
-
-- Multiprocessing: Python 3.14 changed the default start method of worker
-  processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use
-  ``'spawn'``). emg3d works with all three. Scripts that compute in parallel
-  must protect their main code with ``if __name__ == "__main__":``, see the
-  usage section in the manual. Guarded ``emg3d/__main__.py``.
+- Multiprocessing: Python 3.14 changed the default start method on Linux from
+  ``'fork'`` to ``'forkserver'`` (macOS and Windows: ``'spawn'``); emg3d works
+  with all three. Scripts that compute in parallel must protect their main
+  code with ``if __name__ == "__main__":`` (see the usage section of the
+  manual); ``emg3d/__main__.py`` is guarded.
 
 - Maintenance
 
-  - Python 3.12 is now the minimum, following SPEC 0; testing 3.12 to 3.15.
-  - Added a temporary workaround for the linux test to ensure empymod is
-    compiled before emg3d, see `#362
-    <https://github.com/emsig/emg3d/issues/362>`_.
-  - Changed license declaration in accordance with PEP 639 (requires
-    ``setuptools>=77``).
-  - Dependabot keeps the GitHub Actions up to date.
-  - Deploy with PyPI trusted publishing instead of API tokens.
-  - Testing: macOS and Windows now run with all optional dependencies; fixed
-    the skip markers of tests that require ``discretize`` or ``h5py``.
-  - Coverage: official Coveralls GitHub Action, uploading LCOV
-    (``coveralls`` removed from the ``tests`` extra); measures subprocesses
-    too (CLI tests; only if ``coverage>=7.10`` is installed).
-  - Docs: cards use the ``card-header``/``card-footer`` directives (requires
-    ``sphinx-design>=0.8``); RTD builds with Ubuntu 24.04 and Python 3.14;
+  - Minimum Python 3.12 (testing 3.12 to 3.15) and SciPy 1.15 (SPEC 0).
+  - Temporary workaround in the Linux tests: compile empymod before emg3d, see
+    `#362 <https://github.com/emsig/emg3d/issues/362>`_.
+  - License declaration according to PEP 639 (requires ``setuptools>=77``).
+  - Deploy with PyPI trusted publishing; Dependabot for the GitHub Actions.
+  - Testing: macOS and Windows with all optional dependencies; fixed the skip
+    markers of tests that require ``discretize`` or ``h5py``.
+  - Coverage: official Coveralls action with LCOV (``coveralls`` removed from
+    the ``tests`` extra); measures subprocesses (CLI tests; with
+    ``coverage>=7.10``).
+  - Docs: ``card-header``/``card-footer`` directives (requires
+    ``sphinx-design>=0.8``); RTD with Ubuntu 24.04 and Python 3.14;
     ``make preview`` works on all platforms.
+
+This is the first emg3d version in which AI was used for coding; all changes
+were reviewed and verified by humans.
 
 
 v1.9.x

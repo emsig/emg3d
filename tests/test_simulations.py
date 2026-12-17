@@ -148,12 +148,11 @@ class TestSimulation():
                     self.survey, self.model, name='Test',
                     gridding='same', gridding_opts={'bummer': True})
 
-        # expand without seasurface
-        with pytest.raises(KeyError, match="is required if"):
-            with pytest.warns(FutureWarning, match='A property-complete'):
-                simulations.Simulation(
-                        self.survey, self.model, name='Test',
-                        gridding='single', gridding_opts={'expand': [1, 2]})
+        # expand was removed in v1.10.0.
+        with pytest.raises(TypeError, match="Unexpected "):
+            simulations.Simulation(
+                    self.survey, self.model, name='Test',
+                    gridding='single', gridding_opts={'expand': [1, 2]})
 
     def test_reprs(self):
         test = self.simulation.__repr__()
@@ -328,27 +327,23 @@ class TestSimulation():
                 [np.ones(32)*250, np.ones(16)*500, np.ones(4)*500],
                 np.array([-1250, -1250, -2250]))
         model = emg3d.Model(grid, 1)
+        model = emg3d.models.expand_grid_model(model, [1, 0.5], 0)
 
         # Create a simulation, compute all fields.
         inp = {
             'survey': survey, 'model': model,
             'gridding_opts': {
-                'expand': [1, 0.5], 'seasurface': 0, 'verb': 1,
+                'seasurface': 0, 'verb': 1,
                 'center_on_edge': (False, True, False),
             },
         }
 
-        with pytest.warns(FutureWarning, match='A property-complete'):
-            b_sim = simulations.Simulation(name='both', gridding='both', **inp)
-        with pytest.warns(FutureWarning, match='A property-complete'):
-            f_sim = simulations.Simulation(
-                name='freq', gridding='frequency', **inp)
-        with pytest.warns(FutureWarning, match='A property-complete'):
-            t_sim = simulations.Simulation(
-                name='src', gridding='source', **inp)
-        with pytest.warns(FutureWarning, match='A property-complete'):
-            s_sim = simulations.Simulation(
-                name='single', gridding='single', **inp)
+        b_sim = simulations.Simulation(name='both', gridding='both', **inp)
+        f_sim = simulations.Simulation(
+            name='freq', gridding='frequency', **inp)
+        t_sim = simulations.Simulation(name='src', gridding='source', **inp)
+        s_sim = simulations.Simulation(
+            name='single', gridding='single', **inp)
 
         # Quick repr test.
         assert " 24 x 16 (12,288) - 160 x 160 x 96 (2,457," in b_sim.__repr__()
@@ -400,18 +395,12 @@ class TestSimulation():
         f_sim_copy = f_sim.copy()
         assert (f_sim.get_grid('TxED-1', 1.0) ==
                 f_sim_copy.get_grid('TxED-1', 1.0))
-        assert 'expand' not in f_sim.gridding_opts.keys()
-        assert 'expand' not in f_sim_copy.gridding_opts.keys()
         s_sim_copy = s_sim.copy()
         assert (s_sim.get_grid('TxED-1', 1.0) ==
                 s_sim_copy.get_grid('TxED-1', 1.0))
-        assert 'expand' not in s_sim.gridding_opts.keys()
-        assert 'expand' not in s_sim_copy.gridding_opts.keys()
         t_sim_copy = t_sim.copy()
         assert (t_sim.get_grid('TxED-1', 1.0) ==
                 t_sim_copy.get_grid('TxED-1', 1.0))
-        assert 'expand' not in t_sim.gridding_opts.keys()
-        assert 'expand' not in t_sim_copy.gridding_opts.keys()
 
     @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_print_solver(self, capsys):
@@ -1215,6 +1204,34 @@ def test_jvec_jtvec_vs_fd_receiver_interpolation(interpolation):
     v = rng_v.standard_normal(fd.shape) + 1j*rng_v.standard_normal(fd.shape)
     jt = simulation.jtvec(v)
     assert_allclose(np.sum(jt*dm), np.real(np.vdot(v, fd)), rtol=1e-5)
+
+
+@pytest.mark.skipif(xarray is None, reason="xarray not installed.")
+@pytest.mark.parametrize('interpolation', ['linear', 'cubic'])
+def test_jtvec_receiver_outside(interpolation):
+    # A receiver outside the grid has NaN synthetic data; jtvec must ignore
+    # it also if the provided vector is finite there (finite weights).
+    grid = emg3d.TensorMesh([np.ones(16)*50]*3, origin=(-400, -400, -400))
+    receivers = {'in': emg3d.RxElectricPoint((150, 30, -50, 20, 10)),
+                 'out': emg3d.RxElectricPoint((5000, 30, -50, 20, 10))}
+    survey = emg3d.Survey(
+        emg3d.TxElectricDipole((-100, 0, 0, 10, 5)), receivers,
+        frequencies=1.0, noise_floor=1e-15,
+    )
+    sim = simulations.Simulation(
+        survey, emg3d.Model(grid, 1.0), gridding='same',
+        receiver_interpolation=interpolation, max_workers=1, verb=0,
+        tqdm_opts=False,
+    )
+    sim.compute()
+    assert np.isnan(sim.data.synthetic.data[0, 1, 0])
+    sim.data.observed[...] = sim.data.synthetic.data*1.1
+    sim.misfit
+
+    v = np.ones(sim.survey.shape, dtype=complex)
+    g_all = sim.jtvec(v)
+    v[:, 1, :] = 0
+    assert_allclose(g_all, sim.jtvec(v), rtol=0, atol=0)
 
 
 def test_all_dir():

@@ -680,7 +680,6 @@ class RxElectricPoint(Receiver, Point):
         default value.
 
     """
-    _adjoint_source = TxElectricPoint
 
     def __init__(self, coordinates, relative=False, data_type='complex'):
         """Initiate an electric point receiver."""
@@ -712,7 +711,6 @@ class RxMagneticPoint(Receiver, Point):
         default value.
 
     """
-    _adjoint_source = TxMagneticPoint
 
     def __init__(self, coordinates, relative=False, data_type='complex'):
         """Initiate a magnetic point receiver."""

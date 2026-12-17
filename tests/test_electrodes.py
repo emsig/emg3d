@@ -330,8 +330,6 @@ def test_receiver():
 def test_rx_electric_point():
     r1a = electrodes.RxElectricPoint((1200, -56, 23.214, 368, 15), True)
 
-    assert r1a._adjoint_source == electrodes.TxElectricPoint
-
     assert r1a.xtype == 'electric'
     assert r1a._prefix == 'RxEP'
     assert r1a.relative is True
@@ -360,8 +358,6 @@ def test_rx_electric_point():
 
 def test_rx_magnetic_point():
     r1a = electrodes.RxMagneticPoint((-1200, 56, -23.214, 0, 90))
-
-    assert r1a._adjoint_source == electrodes.TxMagneticPoint
 
     assert r1a.xtype == 'magnetic'
     assert r1a._prefix == 'RxMP'
@@ -598,7 +594,9 @@ def test_adjoint():
             """What does `Simulation._get_rfield()`."""
             # The strength in _get_rfield is conj(residual*weight), normalized
             strength = complex(v.item()/-smu0)
-            src = rec._adjoint_source(rec.coordinates, strength=strength)
+            src = {'electric': emg3d.TxElectricPoint,
+                   'magnetic': emg3d.TxMagneticPoint}[rec.xtype](
+                       rec.coordinates, strength=strength)
             return src.get_field(mesh, frequency).field
 
         discretize.tests.assert_isadjoint(
