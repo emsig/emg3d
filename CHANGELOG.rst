@@ -39,9 +39,9 @@ Version 1
     <https://github.com/gonza-jpa>`_ in `#364
     <https://github.com/emsig/emg3d/issues/364>`_.
 
-- ``discretize`` is not required anymore for ``gradient``, ``jtvec``, and
-  ``jvec`` of the ``Simulation``, nor for magnetic point sources
-  (``TxMagneticPoint``).
+- ``discretize`` is not required anymore by any emg3d function (before:
+  ``gradient``, ``jtvec``, ``jvec``, and ``TxMagneticPoint``). If installed,
+  ``TensorMesh`` provides its additional features, such as plotting.
 
 - Multiprocessing: Python 3.14 changed the default start method of worker
   processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use

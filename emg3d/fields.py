@@ -781,7 +781,8 @@ def _point_vector_magnetic(grid, coordinates, frequency):
             grid.h[0], grid.h[1], grid.h[2],
             grid.cell_volumes.reshape(grid.shape_cells, order='F'))
 
-    # Minus sign; divide by -s*mu_0 (get_source_field multiplies by -s*mu_0).
+    # The source term is -C^T R^T, independent of frequency; with a frequency,
+    # get_source_field multiplies by -s*mu_0, so divide by it here.
     vfield.field *= -1
     if frequency is not None:
         vfield.field /= -vfield.smu0
