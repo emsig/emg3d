@@ -53,6 +53,9 @@ v1.10.0 : Cubic rec for gradients
   - Bug fix: Automatic gridding with Laplace-domain frequencies (the default
     gridding frequency was NaN; ``gridding='single'``/``'source'`` failed).
     A value s<0 enters as the frequency 2π|s|, which has the same skin depth.
+  - Bug fix: ``gridding_opts['vector']`` containing ``'z'`` dropped the top
+    node of the model grid; all nodes are used now, as documented. This
+    changes the computational grids in such cases.
 
 - Deprecations completed (announced for v1.9.0):
 
