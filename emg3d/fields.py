@@ -843,7 +843,7 @@ def _point_vector_cubic(grid, coordinates, strength, frequency=None,
                 grid, ff, coordinates[:3], 'cubic')
 
         wx, wy, wz = maps._interp_spline_3d_weights(points, xi, **opts)
-        fstrength = factors[i]*np.asarray(strength)
+        fstrength = factors[i]*strength
 
         # Sum over receivers of strength * wx (x) wy (x) wz, as matrix product
         # (x-y-plane times z), in chunks of receivers to limit memory.
