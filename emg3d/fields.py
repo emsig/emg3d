@@ -826,19 +826,8 @@ def _point_vector_cubic(grid, coordinates, strength, frequency=None,
     """
     vfield = Field(grid, frequency=frequency, electric=electric)
 
-    # Locations of the x-, y-, and z-components of the field.
-    if electric:
-        locs = ((grid.cell_centers_x, grid.nodes_y, grid.nodes_z),
-                (grid.nodes_x, grid.cell_centers_y, grid.nodes_z),
-                (grid.nodes_x, grid.nodes_y, grid.cell_centers_z))
-    else:
-        locs = ((grid.nodes_x, grid.cell_centers_y, grid.cell_centers_z),
-                (grid.cell_centers_x, grid.nodes_y, grid.cell_centers_z),
-                (grid.cell_centers_x, grid.cell_centers_y, grid.nodes_z))
-
     # Same settings as in get_receiver (cval=0 instead of NaN, as receivers
     # outside of the grid are NaN and should not be in here).
-    xi = np.array(coordinates[:3], dtype=float).T
     opts = {'mode': 'constant', 'cval': 0.0}
     factors = electrodes.rotation(*coordinates[3:])
 
@@ -848,7 +837,12 @@ def _point_vector_cubic(grid, coordinates, strength, frequency=None,
         if not np.any(abs(factors[i]) > 1e-10):
             continue
 
-        wx, wy, wz = maps._interp_spline_3d_weights(locs[i], xi, **opts)
+        # Grid locations of this component and receiver locations, as in
+        # get_receiver.
+        points, xi, _ = maps._points_from_grids(
+                grid, ff, coordinates[:3], 'cubic')
+
+        wx, wy, wz = maps._interp_spline_3d_weights(points, xi, **opts)
         fstrength = factors[i]*np.asarray(strength)
 
         # Sum over receivers of strength * wx (x) wy (x) wz, as matrix product
