@@ -749,6 +749,79 @@ def test_edge_curl_factor(njit):
     assert_allclose(mz[:, :, 1:-1], 0.01)  # (2/10 - 2/20) * 0.1
 
 
+@pytest.mark.parametrize("njit", [True, False])
+def test_edge_curl_factor_adjoint(njit):
+    if njit:
+        edge_curl_factor_adjoint = fields._edge_curl_factor_adjoint
+    else:
+        edge_curl_factor_adjoint = fields._edge_curl_factor_adjoint.py_func
+
+    # Dot-product test: <C e, m> = <e, C^T m>.
+    rng = np.random.default_rng(3)
+    hx = rng.uniform(1, 3, 4)
+    hy = rng.uniform(1, 3, 3)
+    hz = rng.uniform(1, 3, 5)
+    nx, ny, nz = len(hx), len(hy), len(hz)
+    zeta = rng.uniform(1, 2, (nx, ny, nz)) + 1j*rng.uniform(1, 2, (nx, ny, nz))
+    e = [rng.standard_normal(s) for s in
+         [(nx, ny+1, nz+1), (nx+1, ny, nz+1), (nx+1, ny+1, nz)]]
+    m = [rng.standard_normal(s) for s in
+         [(nx+1, ny, nz), (nx, ny+1, nz), (nx, ny, nz+1)]]
+
+    ce = [np.zeros(v.shape, dtype=complex) for v in m]
+    fields._edge_curl_factor(*ce, *e, hx, hy, hz, zeta)
+    ctm = [np.zeros(v.shape, dtype=complex) for v in e]
+    edge_curl_factor_adjoint(*ctm, *m, hx, hy, hz, zeta)
+
+    lhs = sum(np.sum(a*b) for a, b in zip(ce, m))
+    rhs = sum(np.sum(a*b) for a, b in zip(e, ctm))
+    assert_allclose(lhs, rhs)
+
+
+@pytest.mark.parametrize("electric", [True, False])
+def test_point_vector_cubic(electric):
+    # Dot-product test with the cubic interpolation of get_receiver:
+    # <P f, s> = <f, P^T s>.
+    rng = np.random.default_rng(5)
+    grid = emg3d.TensorMesh(
+            [rng.uniform(50, 150, 12), rng.uniform(50, 150, 10),
+             rng.uniform(50, 150, 9)], origin=(-600, -500, -450))
+    field = fields.Field(grid, frequency=1.0, electric=electric)
+    field.field = (rng.standard_normal(field.field.size) +
+                   1j*rng.standard_normal(field.field.size))
+    nrec = 4
+    coords = (rng.uniform(-300, 300, nrec), rng.uniform(-250, 250, nrec),
+              rng.uniform(-200, 200, nrec), rng.uniform(-180, 180, nrec),
+              rng.uniform(-90, 90, nrec))
+    strength = rng.standard_normal(nrec) + 1j*rng.standard_normal(nrec)
+
+    resp = field.get_receiver(coords, method='cubic')
+    vfield = fields._point_vector_cubic(
+            grid, coords, strength, frequency=1.0, electric=electric)
+    assert vfield.electric == electric
+    assert_allclose(np.sum(resp*strength), np.sum(field.field*vfield.field))
+
+
+def test_get_magnetic_field_adjoint():
+    # Dot-product test: <C e, h> = <e, C^T h>, also with mu_r.
+    rng = np.random.default_rng(7)
+    grid = emg3d.TensorMesh(
+            [rng.uniform(50, 150, 6), rng.uniform(50, 150, 5),
+             rng.uniform(50, 150, 4)], origin=(0, 0, 0))
+    model = emg3d.Model(grid, rng.uniform(0.1, 10, grid.shape_cells),
+                        mu_r=rng.uniform(1, 3, grid.shape_cells))
+    efield = fields.Field(grid, frequency=2.0)
+    efield.field = rng.standard_normal(efield.field.size)
+    hfield = fields.Field(grid, frequency=2.0, electric=False)
+    hfield.field = rng.standard_normal(hfield.field.size)
+
+    ce = fields.get_magnetic_field(model, efield)
+    cth = fields._get_magnetic_field_adjoint(model, hfield)
+    assert cth.electric
+    assert_allclose(np.sum(ce.field*hfield.field),
+                    np.sum(efield.field*cth.field))
+
+
 @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
 def test_reciprocity():
     frequency = 1

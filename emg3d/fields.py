@@ -789,6 +789,109 @@ def _point_vector_magnetic(grid, coordinates, frequency):
     return vfield
 
 
+def _point_vector_cubic(grid, coordinates, strength, frequency=None,
+                        electric=True):
+    """Get adjoint of the cubic receiver interpolation for many receivers.
+
+    Returns the sum over all receivers of the strength times the transpose of
+    the cubic spline interpolation as done in :func:`get_receiver` with
+    ``method='cubic'``, including the rotation of the receivers.
+
+
+    Parameters
+    ----------
+    grid : TensorMesh
+        The grid; a :class:`emg3d.meshes.TensorMesh` instance.
+
+    coordinates : tuple
+        Receiver coordinates in the format (x, y, z, azimuth, elevation),
+        where each element is an array of shape (nrec, ).
+
+    strength : ndarray
+        Strength (complex) per receiver, shape (nrec, ).
+
+    frequency : float, default: None
+        Frequency (Hz) of the returned field.
+
+    electric : bool, default: True
+        If True, receivers measure the electric field (edges), else the
+        magnetic field (faces).
+
+
+    Returns
+    -------
+    vfield : Field
+        Field on the edges (``electric=True``) or faces (``electric=False``).
+
+    """
+    vfield = Field(grid, frequency=frequency, electric=electric)
+
+    # Same settings as in get_receiver (cval=0 instead of NaN, as receivers
+    # outside of the grid are NaN and should not be in here).
+    opts = {'mode': 'constant', 'cval': 0.0}
+    factors = electrodes.rotation(*coordinates[3:])
+
+    for i, ff in enumerate((vfield.fx, vfield.fy, vfield.fz)):
+
+        # Skip directions as in get_receiver.
+        if not np.any(abs(factors[i]) > 1e-10):
+            continue
+
+        # Grid locations of this component and receiver locations, as in
+        # get_receiver.
+        points, xi, _ = maps._points_from_grids(
+                grid, ff, coordinates[:3], 'cubic')
+
+        wx, wy, wz = maps._interp_spline_3d_weights(points, xi, **opts)
+        fstrength = factors[i]*strength
+
+        # Sum over receivers of strength * wx (x) wy (x) wz, as matrix product
+        # (x-y-plane times z), in chunks of receivers to limit memory.
+        nxy = wx.shape[1]*wy.shape[1]
+        chunk = max(1, int(2e6 // nxy))
+        for j in range(0, xi.shape[0], chunk):
+            ind = slice(j, j+chunk)
+            wxy = (fstrength[ind, None]*wx[ind])[:, :, None]*wy[ind, None, :]
+            ff += (wxy.reshape(-1, nxy).T @ wz[ind]).reshape(ff.shape)
+
+    return vfield
+
+
+def _get_magnetic_field_adjoint(model, hfield):
+    """Return adjoint of :func:`get_magnetic_field` applied to `hfield`.
+
+    :func:`get_magnetic_field` is a linear operation ``H = C E``; this
+    function returns ``C^T H`` (transpose, not conjugate transpose).
+
+
+    Parameters
+    ----------
+    model : Model
+        The model; a :class:`emg3d.models.Model` instance.
+
+    hfield : Field
+        Field living on the faces; a :class:`emg3d.fields.Field` instance.
+
+
+    Returns
+    -------
+    efield : Field
+        Field living on the edges; a :class:`emg3d.fields.Field` instance.
+
+    """
+    efield = Field(hfield.grid, frequency=hfield._frequency)
+
+    # Get volume-averaged mu_r divided by s*mu_0 (as in get_magnetic_field).
+    vmodel = models.VolumeModel(model, efield)
+    zeta = vmodel.zeta / efield.smu0
+
+    _edge_curl_factor_adjoint(
+            efield.fx, efield.fy, efield.fz, hfield.fx, hfield.fy, hfield.fz,
+            efield.grid.h[0], efield.grid.h[1], efield.grid.h[2], zeta)
+
+    return efield
+
+
 def _dipole_vector(grid, points, decimals=9, nodes=None):
     """Get n-segment dipole source by distributing them to the relevant cells.
 
@@ -1007,3 +1110,75 @@ def _edge_curl_factor(mx, my, mz, ex, ey, ez, hx, hy, hz, zeta):
                     my[ix, iy, iz] = fy * zeta_y / (hx[ix] * dy * hz[iz])
                 if iz != 0:
                     mz[ix, iy, iz] = fz * zeta_z / (hx[ix] * hy[iy] * dz)
+
+
+@nb.njit(**_numba_setting)
+def _edge_curl_factor_adjoint(ex, ey, ez, mx, my, mz, hx, hy, hz, zeta):
+    r"""Adjoint (transpose) of :func:`_edge_curl_factor`.
+
+    Takes values living on faces, ``{mx;my;mz}``, and adds the result to the
+    values living on edges, ``{ex;ey;ez}``.
+
+
+    Parameters
+    ----------
+    ex, ey, ez : ndarray
+        Pre-allocated zero fields (defined on the edges) in x-, y-, and
+        z-directions (:class:`emg3d.fields.Field`).
+
+    mx, my, mz : ndarray
+        Fields defined on the faces in x-, y-, and z-directions
+        (:class:`emg3d.fields.Field`).
+
+    hx, hy, hz : ndarray
+        Cell widths in x-, y-, and z-directions
+        (:class:`emg3d.meshes.TensorMesh`).
+
+    zeta : ndarray
+        Same as in :func:`_edge_curl_factor`.
+
+    """
+
+    # Get dimensions
+    nx = len(hx)
+    ny = len(hy)
+    nz = len(hz)
+
+    # Loop over dimensions; x-fastest, then y, z
+    for iz in range(nz):
+        izm = max(0, iz-1)
+        izp = iz+1
+        for iy in range(ny):
+            iym = max(0, iy-1)
+            iyp = iy+1
+            for ix in range(nx):
+                ixm = max(0, ix-1)
+                ixp = ix+1
+
+                # Average zeta for dual-grid.
+                dx = hx[ixm] + hx[ix]
+                dy = hy[iym] + hy[iy]
+                dz = hz[izm] + hz[iz]
+                zeta_x = zeta[ixm, iy, iz] + zeta[ix, iy, iz]
+                zeta_y = zeta[ix, iym, iz] + zeta[ix, iy, iz]
+                zeta_z = zeta[ix, iy, izm] + zeta[ix, iy, iz]
+
+                # Transpose of the factors and of Nabla x E.
+                if ix != 0:
+                    fx = mx[ix, iy, iz] * zeta_x / (dx * hy[iy] * hz[iz])
+                    ez[ix, iyp, iz] += fx/hy[iy]
+                    ez[ix, iy, iz] -= fx/hy[iy]
+                    ey[ix, iy, izp] -= fx/hz[iz]
+                    ey[ix, iy, iz] += fx/hz[iz]
+                if iy != 0:
+                    fy = my[ix, iy, iz] * zeta_y / (hx[ix] * dy * hz[iz])
+                    ex[ix, iy, izp] += fy/hz[iz]
+                    ex[ix, iy, iz] -= fy/hz[iz]
+                    ez[ixp, iy, iz] -= fy/hx[ix]
+                    ez[ix, iy, iz] += fy/hx[ix]
+                if iz != 0:
+                    fz = mz[ix, iy, iz] * zeta_z / (hx[ix] * hy[iy] * dz)
+                    ey[ixp, iy, iz] += fz/hx[ix]
+                    ey[ix, iy, iz] -= fz/hx[ix]
+                    ex[ix, iyp, iz] -= fz/hy[iy]
+                    ex[ix, iy, iz] += fz/hy[iy]

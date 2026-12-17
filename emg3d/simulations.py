@@ -172,11 +172,9 @@ class Simulation:
 
     receiver_interpolation : str, default: 'cubic':
         Interpolation method to obtain the response at receiver location;
-        'cubic' or 'linear'. Cubic is more precise. However, if you are
-        interested in the gradient, you need to choose 'linear' at the moment,
-        as there are only linearly interpolated source functions. To be the
-        proper adjoint for the gradient the receiver has to be interpolated
-        linearly too.
+        'cubic' or 'linear'. Cubic is more precise. The adjoint-state gradient
+        (``gradient``, ``jtvec``) uses the adjoint of the chosen
+        interpolation, so both yield the proper gradient.
 
     file_dir : str, default: None
         Absolute or relative path, where temporary files should be stored. By
@@ -1030,15 +1028,6 @@ class Simulation:
         The :math:`\partial S`-part takes care of the volume-averaged model
         parameters.
 
-        .. warning::
-
-            To obtain the proper adjoint-state gradient you have to choose
-            linear interpolation for the receiver responses:
-            ``emg3d.Simulation(..., receiver_interpolation='linear')``. The
-            reason is that the point-source is the adjoint of a tri-linear
-            interpolation, so the residual should come from a linear
-            interpolation.
-
         .. note::
 
             The currently implemented gradient does only work for models
@@ -1071,16 +1060,6 @@ class Simulation:
                 gradient = self._compute_1d(gradient=True)
 
             else:             # 3D adjoint-state gradient
-
-                # Warn that cubic is not good for adjoint-state gradient.
-                if self.receiver_interpolation == 'cubic':
-                    msg = (
-                        "emg3d: Receiver responses were obtained with cubic "
-                        "interpolation. This will not yield the exact "
-                        "gradient. Change `receiver_interpolation='linear'` "
-                        "in the call to Simulation()."
-                    )
-                    warnings.warn(msg, UserWarning)
 
                 # Check limitation: No epsilon_r, mu_r.
                 var = (self.model.epsilon_r, self.model.mu_r)
@@ -1297,22 +1276,56 @@ class Simulation:
         # Residual source strength: Weighted residual, normalized by -smu0.
         strength = np.conj(residual * weight / -rfield.smu0)
 
-        # Loop over receivers, input as source.
-        for i, rec in enumerate(self.survey.receivers.values()):
+        # Receiver indices and absolute coordinates (also of relative
+        # receivers) per receiver type, as in the forward modelling.
+        irecs = self.survey._irec_types
+        coords = self.survey._rec_types_coord(source)
+        receivers = list(self.survey.receivers.values())
 
-            # Skip if no data.
-            if np.isnan(residual[i]):
+        for irec, coord, electric in zip(irecs, coords, [True, False]):
+
+            # Only receivers with data.
+            finite = np.isfinite(residual[irec])
+            if not finite.any():
                 continue
+            irec = irec[finite]
+            coord = tuple(c[finite] for c in coord)
 
-            # Get absolute coordinates as fct of source.
-            # (Only relevant in case of "relative" receivers.)
-            coords = rec.coordinates_abs(self.survey.sources[source])
+            if self.receiver_interpolation == 'cubic':
 
-            # Create adjoint source.
-            src = rec._adjoint_source(coords, strength=strength[i])
+                # Adjoint of the cubic spline interpolation, all at once.
+                vfield = fields._point_vector_cubic(
+                    grid=grid,
+                    coordinates=coord,
+                    strength=strength[irec],
+                    frequency=freq,
+                    electric=electric,
+                )
 
-            # Get and add this source field.
-            rfield.field += src.get_field(grid=grid, frequency=freq).field
+                # Magnetic: Adjoint of the curl.
+                if not electric:
+                    model = self.get_model(source, frequency)
+                    vfield = fields._get_magnetic_field_adjoint(model, vfield)
+
+                # Factor -smu0 as in the source fields (get_source_field).
+                rfield.field -= rfield.smu0*vfield.field
+
+            else:
+
+                # Adjoint of the linear interpolation: receivers as sources.
+                for i, rcoord in zip(irec, zip(*coord)):
+                    src = receivers[i]._adjoint_source(
+                        rcoord, strength=strength[i])
+                    rfield.field += src.get_field(grid, frequency=freq).field
+
+        # PEC: The tangential field on the boundary is zero. The cubic spline
+        # weights reach the boundary; zero them, else the solver stagnates.
+        rfield.fx[:, 0, :] = rfield.fx[:, -1, :] = 0.
+        rfield.fx[:, :, 0] = rfield.fx[:, :, -1] = 0.
+        rfield.fy[0, :, :] = rfield.fy[-1, :, :] = 0.
+        rfield.fy[:, :, 0] = rfield.fy[:, :, -1] = 0.
+        rfield.fz[0, :, :] = rfield.fz[-1, :, :] = 0.
+        rfield.fz[:, 0, :] = rfield.fz[:, -1, :] = 0.
 
         return rfield
 

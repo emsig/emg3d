@@ -539,17 +539,72 @@ def interp_spline_3d(points, values, xi, **kwargs):
 
     """
 
-    # `map_coordinates` uses the indices of the input data (our values) as
-    # coordinates. We have therefore to transform our desired output
-    # coordinates to this artificial coordinate system too.
+    coords = _spline_index_coords(points, xi)
+    return sp.ndimage.map_coordinates(values, coords, **kwargs)
+
+
+def _spline_index_coords(points, xi):
+    """Return the coordinates `xi` in the index system of `points`.
+
+    `map_coordinates` uses the indices of the input data (our values) as
+    coordinates. We have therefore to transform our desired output coordinates
+    to this artificial coordinate system too.
+    """
     coords = np.empty(xi.T.shape)
     for i in range(3):
         coords[i] = sp.interpolate.interp1d(
             points[i], np.arange(len(points[i])), kind='cubic',
             bounds_error=False, fill_value='extrapolate'
         )(xi[:, i])
+    return coords
 
-    return sp.ndimage.map_coordinates(values, coords, **kwargs)
+
+def _interp_spline_3d_weights(points, xi, **kwargs):
+    """Return the weights of :func:`interp_spline_3d` for each direction.
+
+    The interpolation of :func:`interp_spline_3d` is linear in the values, and
+    separable: the coordinates are mapped per direction, and the spline
+    prefilter and evaluation of :func:`scipy.ndimage.map_coordinates` are
+    tensor products. The interpolated value at point ``r`` is therefore
+
+    .. code-block:: python
+
+        np.einsum('i,j,k,ijk->', wx[r], wy[r], wz[r], values)
+
+    The 1D weights are obtained exactly by interpolating the identity matrix
+    in the corresponding direction. The weights are required for the adjoint
+    of the cubic receiver interpolation. Note that the weights are not
+    compact (because of the spline prefilter), but decay quickly.
+
+
+    Parameters
+    ----------
+    points : (ndarray, ndarray, ndarray)
+        The points defining the regular grid in (x, y, z) direction.
+
+    xi : ndarray
+        Coordinates (x, y, z) of new points, shape ``(n, 3)``.
+
+    kwargs : dict, optional
+        Passed through to :func:`scipy.ndimage.map_coordinates`; use the same
+        as for :func:`interp_spline_3d`.
+
+
+    Returns
+    -------
+    wx, wy, wz : ndarray
+        Weights of shape ``(n, len(points[i]))``.
+
+    """
+    coords = _spline_index_coords(points, xi)
+    weights = []
+    for i in range(3):
+        nc, npts = len(points[i]), coords.shape[1]
+        icoords = np.array([np.repeat(coords[i], nc),
+                            np.tile(np.arange(nc), npts)])
+        weights.append(sp.ndimage.map_coordinates(
+            np.eye(nc), icoords, **kwargs).reshape(npts, nc))
+    return tuple(weights)
 
 
 @nb.njit(**_numba_setting)

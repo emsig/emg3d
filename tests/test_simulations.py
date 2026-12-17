@@ -278,13 +278,11 @@ class TestSimulation():
                              'linerelaxation': False, 'semicoarsening': False},
                 gridding='input', gridding_opts=newgrid, name='TestX')
 
-        with pytest.warns(UserWarning, match='Receiver responses were obtain'):
-            grad = simulation.gradient
+        grad = simulation.gradient
 
-        with pytest.warns(UserWarning, match='Receiver responses were obtain'):
-            vec = simulation.data.residual.data.copy()
-            vec *= simulation.data.weights.data
-            jtvec = simulation.jtvec(vec)
+        vec = simulation.data.residual.data.copy()
+        vec *= simulation.data.weights.data
+        jtvec = simulation.jtvec(vec)
         assert_allclose(grad, jtvec)
 
         jvec = simulation.jvec(np.ones(self.grid.shape_cells))
@@ -801,7 +799,6 @@ class TestGradient:
             'max_workers': 1,
             'gridding': 'same',
             'verb': 0,
-            'receiver_interpolation': 'linear',
         }
 
         # Compute data (pre-computed and passed to Survey above)
@@ -817,8 +814,7 @@ class TestGradient:
             frequencies=1.0,
             relative_error=0.01,
         )
-        sim_inp = {'survey': survey, 'gridding': 'same',
-                   'receiver_interpolation': 'linear'}
+        sim_inp = {'survey': survey, 'gridding': 'same'}
 
         # Dummy misfit, so it doesn't want to compute it.
         misfit = np.sum(self.survey.data.observed)
@@ -1053,6 +1049,7 @@ class TestGradient:
         assert "tol       : 0.1" in out
 
 
+@pytest.mark.skipif(xarray is None, reason="xarray not installed.")
 @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
 @pytest.mark.parametrize('mapping, gridding, case', [
     *[(m, g, 'isotropic') for m in ['Conductivity', 'LgResistivity']
@@ -1123,7 +1120,6 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
                 f'property_{k}': mk for k, mk in zip(keys, m)}),
             gridding=gridding,
             gridding_opts=gopts,
-            receiver_interpolation='linear',
             solver_opts={'tol': 1e-10, 'plain': True},
             max_workers=1, verb=0, tqdm_opts=False,
         )
@@ -1153,6 +1149,65 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
 
     # jtvec: dot-product test against finite differences.
     v = rng.normal(size=fd.shape) + 1j*rng.normal(size=fd.shape)
+    jt = simulation.jtvec(v)
+    assert_allclose(np.sum(jt*dm), np.real(np.vdot(v, fd)), rtol=1e-5)
+
+
+@pytest.mark.skipif(xarray is None, reason="xarray not installed.")
+@pytest.mark.skipif(discretize is None, reason="discretize not installed.")
+@pytest.mark.parametrize('interpolation', ['linear', 'cubic'])
+def test_jvec_jtvec_vs_fd_receiver_interpolation(interpolation):
+    # jvec and jtvec against central finite differences for electric and
+    # magnetic receivers (rotated), for linear and cubic receiver
+    # interpolation. With cubic, emg3d v1.9.1 used the adjoint of the linear
+    # interpolation in jtvec, which gave errors of O(1e-3) to O(1e-1).
+    hx = np.r_[400, 300, 200*np.ones(12), 300, 400]
+    hz = np.r_[400, 200*np.ones(14), 400]
+    grid = emg3d.TensorMesh([hx, hx, hz], origin=(-1900, -1900, -2600))
+    m0 = np.ones(grid.shape_cells)
+    m0[:, :, -4:] = 1e-8                   # Air.
+    m0[4:12, 4:10, 7:11] = 0.7             # Heterogeneity.
+    m0[5:8, 5:9, 8:10] = 0.1
+    dm = np.random.default_rng(42).uniform(0.5, 1.5, grid.shape_cells)*m0*0.3
+    dm[:, :, -4:] = 0
+
+    receivers = {}
+    for i, x in enumerate([-500, -150, 230, 610]):
+        receivers[f'E{i}'] = emg3d.RxElectricPoint((x, 77, -40, 10*i, -5*i))
+        receivers[f'H{i}'] = emg3d.RxMagneticPoint(
+                (x, -63, -40, 90-10*i, 7*i))
+    survey = emg3d.Survey(
+        sources=emg3d.TxElectricDipole((-900, 0, -150, 20, 0), length=100.0),
+        receivers=receivers, frequencies=1.0, noise_floor=1.0,
+    )
+
+    def sim(m):
+        return simulations.Simulation(
+            survey=survey.copy(),
+            model=emg3d.Model(grid, m, mapping='Conductivity'),
+            gridding='same',
+            receiver_interpolation=interpolation,
+            solver_opts={'tol': 1e-10, 'plain': True},
+            max_workers=1, verb=0, tqdm_opts=False,
+        )
+    simulation = sim(m0)
+    simulation.compute()
+
+    # Central FD (h=1e-3).
+    h = 1e-3
+    sim_p, sim_m = sim(m0 + h*dm), sim(m0 - h*dm)
+    sim_p.compute()
+    sim_m.compute()
+    fd = (sim_p.data.synthetic.data - sim_m.data.synthetic.data)/(2*h)
+
+    # jvec.
+    jv = simulation.jvec(dm)
+    assert np.linalg.norm(jv - fd)/np.linalg.norm(fd) < 1e-5
+
+    # jtvec: dot-product test with a random complex data vector,
+    # <J^T v, dm> = Re<v, J dm>.
+    rng_v = np.random.default_rng(7)
+    v = rng_v.standard_normal(fd.shape) + 1j*rng_v.standard_normal(fd.shape)
     jt = simulation.jtvec(v)
     assert_allclose(np.sum(jt*dm), np.real(np.vdot(v, fd)), rtol=1e-5)
 

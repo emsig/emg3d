@@ -203,9 +203,6 @@ def parse_config_file(args_dict):
     if cfg.has_option('simulation', key):
         _ = all_sim.pop(key)
         simulation[key] = cfg.get('simulation', key)
-    elif term['function'] == 'gradient':
-        # Default is 'cubic' - gradient needs 'linear'
-        simulation[key] = 'linear'
 
     # Check noise parameters => deprecated in ``simulation``, see [noise_opts]!
     noise_kwargs = {}
