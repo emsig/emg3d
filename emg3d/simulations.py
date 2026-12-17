@@ -1276,22 +1276,28 @@ class Simulation:
         # Residual source strength: Weighted residual, normalized by -smu0.
         strength = np.conj(residual * weight / -rfield.smu0)
 
-        # Cubic: adjoint of the cubic spline interpolation, all receivers of
-        # one type at once.
-        if self.receiver_interpolation == 'cubic':
-            irecs = self.survey._irec_types
-            coords = self.survey._rec_types_coord(source)
-            for irec, coord, electric in zip(irecs, coords, [True, False]):
+        # Receiver indices and absolute coordinates (also of relative
+        # receivers) per receiver type, as in the forward modelling.
+        irecs = self.survey._irec_types
+        coords = self.survey._rec_types_coord(source)
+        receivers = list(self.survey.receivers.values())
 
-                # Only receivers with data.
-                finite = np.isfinite(residual[irec])
-                if not finite.any():
-                    continue
+        for irec, coord, electric in zip(irecs, coords, [True, False]):
 
+            # Only receivers with data.
+            finite = np.isfinite(residual[irec])
+            if not finite.any():
+                continue
+            irec = irec[finite]
+            coord = tuple(c[finite] for c in coord)
+
+            if self.receiver_interpolation == 'cubic':
+
+                # Adjoint of the cubic spline interpolation, all at once.
                 vfield = fields._point_vector_cubic(
                     grid=grid,
-                    coordinates=tuple(c[finite] for c in coord),
-                    strength=strength[irec][finite],
+                    coordinates=coord,
+                    strength=strength[irec],
                     frequency=freq,
                     electric=electric,
                 )
@@ -1304,34 +1310,22 @@ class Simulation:
                 # Factor -smu0 as in the source fields (get_source_field).
                 rfield.field -= rfield.smu0*vfield.field
 
-            # PEC: The spline weights reach the boundary, but the field is
-            # zero on the tangential boundary edges; setting them to zero is
-            # hence exact, and the solver can converge (else it stagnates).
-            rfield.fx[:, 0, :] = rfield.fx[:, -1, :] = 0.
-            rfield.fx[:, :, 0] = rfield.fx[:, :, -1] = 0.
-            rfield.fy[0, :, :] = rfield.fy[-1, :, :] = 0.
-            rfield.fy[:, :, 0] = rfield.fy[:, :, -1] = 0.
-            rfield.fz[0, :, :] = rfield.fz[-1, :, :] = 0.
-            rfield.fz[:, 0, :] = rfield.fz[:, -1, :] = 0.
+            else:
 
-            return rfield
+                # Adjoint of the linear interpolation: receivers as sources.
+                for i, rcoord in zip(irec, zip(*coord)):
+                    src = receivers[i]._adjoint_source(
+                        rcoord, strength=strength[i])
+                    rfield.field += src.get_field(grid, frequency=freq).field
 
-        # Linear: Loop over receivers, input as source.
-        for i, rec in enumerate(self.survey.receivers.values()):
-
-            # Skip if no data.
-            if np.isnan(residual[i]):
-                continue
-
-            # Get absolute coordinates as fct of source.
-            # (Only relevant in case of "relative" receivers.)
-            coords = rec.coordinates_abs(self.survey.sources[source])
-
-            # Create adjoint source.
-            src = rec._adjoint_source(coords, strength=strength[i])
-
-            # Get and add this source field.
-            rfield.field += src.get_field(grid=grid, frequency=freq).field
+        # PEC: The tangential field on the boundary is zero. The cubic spline
+        # weights reach the boundary; zero them, else the solver stagnates.
+        rfield.fx[:, 0, :] = rfield.fx[:, -1, :] = 0.
+        rfield.fx[:, :, 0] = rfield.fx[:, :, -1] = 0.
+        rfield.fy[0, :, :] = rfield.fy[-1, :, :] = 0.
+        rfield.fy[:, :, 0] = rfield.fy[:, :, -1] = 0.
+        rfield.fz[0, :, :] = rfield.fz[-1, :, :] = 0.
+        rfield.fz[:, 0, :] = rfield.fz[:, -1, :] = 0.
 
         return rfield
 
