@@ -799,7 +799,6 @@ class TestGradient:
             'max_workers': 1,
             'gridding': 'same',
             'verb': 0,
-            'receiver_interpolation': 'linear',
         }
 
         # Compute data (pre-computed and passed to Survey above)
@@ -815,8 +814,7 @@ class TestGradient:
             frequencies=1.0,
             relative_error=0.01,
         )
-        sim_inp = {'survey': survey, 'gridding': 'same',
-                   'receiver_interpolation': 'linear'}
+        sim_inp = {'survey': survey, 'gridding': 'same'}
 
         # Dummy misfit, so it doesn't want to compute it.
         misfit = np.sum(self.survey.data.observed)
@@ -1122,7 +1120,6 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
                 f'property_{k}': mk for k, mk in zip(keys, m)}),
             gridding=gridding,
             gridding_opts=gopts,
-            receiver_interpolation='linear',
             solver_opts={'tol': 1e-10, 'plain': True},
             max_workers=1, verb=0, tqdm_opts=False,
         )

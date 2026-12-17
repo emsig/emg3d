@@ -9,15 +9,18 @@ Version 1
 *latest*
 """"""""
 
-- Gradient: ``gradient`` and ``jtvec`` now use the adjoint of the cubic
-  receiver interpolation if ``receiver_interpolation='cubic'`` (default), for
-  electric and magnetic receivers. Before, they always used the adjoint of the
-  linear interpolation, and warned that the gradient is not exact with cubic
-  interpolation. It is not necessary anymore to set
-  ``receiver_interpolation='linear'`` for the gradient.
-
-
 - Simulation
+
+  - ``gradient`` and ``jtvec`` use now the adjoint of the cubic receiver
+    interpolation if ``receiver_interpolation='cubic'`` (default), for
+    electric and magnetic receivers. Before, they always used the adjoint of
+    the linear interpolation, and warned that the gradient is not exact with
+    cubic interpolation. It is not necessary anymore to set
+    ``receiver_interpolation='linear'`` for the gradient.
+
+  - CLI: The gradient uses the receiver interpolation of the configuration
+    file, as the forward modelling does; by default cubic. Before, it was
+    set to linear if not provided.
 
   - Bug fix: ``gradient``, ``jtvec``, and ``jvec`` were not consistent with
     the forward modelling if a computational grid differs from the model grid

@@ -843,10 +843,22 @@ def _point_vector_cubic(grid, coordinates, strength, frequency=None,
     factors = electrodes.rotation(*coordinates[3:])
 
     for i, ff in enumerate((vfield.fx, vfield.fy, vfield.fz)):
+
+        # Skip directions as in get_receiver.
+        if not np.any(abs(factors[i]) > 1e-10):
+            continue
+
+        wx, wy, wz = maps._interp_spline_3d_weights(locs[i], xi, **opts)
         fstrength = factors[i]*np.asarray(strength)
-        if np.any(abs(fstrength) > 0):
-            weights = maps._interp_spline_3d_weights(locs[i], xi, **opts)
-            ff += np.einsum('r,ri,rj,rk->ijk', fstrength, *weights)
+
+        # Sum over receivers of strength * wx (x) wy (x) wz, as matrix product
+        # (x-y-plane times z), in chunks of receivers to limit memory.
+        nxy = wx.shape[1]*wy.shape[1]
+        chunk = max(1, int(2e6 // nxy))
+        for j in range(0, xi.shape[0], chunk):
+            ind = slice(j, j+chunk)
+            wxy = (fstrength[ind, None]*wx[ind])[:, :, None]*wy[ind, None, :]
+            ff += (wxy.reshape(-1, nxy).T @ wz[ind]).reshape(ff.shape)
 
     return vfield
 

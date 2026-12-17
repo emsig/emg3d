@@ -173,7 +173,8 @@ class Simulation:
     receiver_interpolation : str, default: 'cubic':
         Interpolation method to obtain the response at receiver location;
         'cubic' or 'linear'. Cubic is more precise. The adjoint-state gradient
-        uses the adjoint of the chosen interpolation, for both.
+        (``gradient``, ``jtvec``) uses the adjoint of the chosen
+        interpolation, so both yield the proper gradient.
 
     file_dir : str, default: None
         Absolute or relative path, where temporary files should be stored. By
@@ -1302,6 +1303,16 @@ class Simulation:
 
                 # Factor -smu0 as in the source fields (get_source_field).
                 rfield.field -= rfield.smu0*vfield.field
+
+            # PEC: The spline weights reach the boundary, but the field is
+            # zero on the tangential boundary edges; setting them to zero is
+            # hence exact, and the solver can converge (else it stagnates).
+            rfield.fx[:, 0, :] = rfield.fx[:, -1, :] = 0.
+            rfield.fx[:, :, 0] = rfield.fx[:, :, -1] = 0.
+            rfield.fy[0, :, :] = rfield.fy[-1, :, :] = 0.
+            rfield.fy[:, :, 0] = rfield.fy[:, :, -1] = 0.
+            rfield.fz[0, :, :] = rfield.fz[-1, :, :] = 0.
+            rfield.fz[:, 0, :] = rfield.fz[:, -1, :] = 0.
 
             return rfield
 

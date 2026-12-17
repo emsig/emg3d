@@ -297,25 +297,26 @@ class TestParser:
             args_dict['config'] = config
             _ = cli.parser.parse_config_file(args_dict)
 
-        # Ensure it sets interpolation to linear for gradient
+        # Ensure it does not change the interpolation for the gradient (the
+        # Simulation default, cubic, is used, as for the forward modelling)
         args_dict = self.args_dict.copy()
         args_dict['gradient'] = True
         cfg, term = cli.parser.parse_config_file(args_dict)
         sim_opts = cfg['simulation_options']
-        assert sim_opts['receiver_interpolation'] == 'linear'
+        assert 'receiver_interpolation' not in sim_opts
 
-        # Ensure config file overrides that
+        # Ensure it is taken from the config file
         config = os.path.join(tmpdir, 'emg3d.cfg')
         with open(config, 'w') as f:
             f.write("[simulation]\n")
-            f.write("receiver_interpolation=cubic")
+            f.write("receiver_interpolation=linear")
 
         args_dict = self.args_dict.copy()
         args_dict['config'] = config
         args_dict['gradient'] = True
         cfg, term = cli.parser.parse_config_file(args_dict)
         sim_opts = cfg['simulation_options']
-        assert sim_opts['receiver_interpolation'] == 'cubic'
+        assert sim_opts['receiver_interpolation'] == 'linear'
 
     def test_layered(self, tmpdir):
 
