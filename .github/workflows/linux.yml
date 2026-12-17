@@ -115,13 +115,13 @@ jobs:
           make install
           # TEST: Ensure empymod is compiled first
           python -c "import empymod; _ = empymod.dipole([0, 0, 0], [1, 0, 2], 1, [1, 2], 1, verb=1)"
-          pytest --cov=emg3d --cov-report=xml
+          pytest --cov=emg3d --cov-report=lcov
 
       - name: Coveralls
         uses: coverallsapp/github-action@v2.3.8
         with:
-          file: coverage.xml
-          format: cobertura
+          file: coverage.lcov
+          format: lcov
           parallel: true
           flag-name: ${{ matrix.case.python-version }} ${{ matrix.case.name }} (${{ matrix.case.os }})
 

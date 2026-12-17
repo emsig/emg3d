@@ -10,7 +10,7 @@ docs/savefig/
 htmlcov
 .coverage
 .coverage.*
-coverage.xml
+coverage.lcov
 .pytest_cache/
 
 # setuptools_scm
