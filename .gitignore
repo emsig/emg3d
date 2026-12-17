@@ -9,6 +9,8 @@ docs/savefig/
 # Pytest and coverage related
 htmlcov
 .coverage
+.coverage.*
+coverage.xml
 .pytest_cache/
 
 # setuptools_scm
