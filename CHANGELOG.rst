@@ -44,6 +44,8 @@ Version 1
   - Changed license declaration in accordance with PEP 639 (requires
     ``setuptools>=77``).
   - Dependabot keeps the GitHub Actions up to date.
+  - Coverage: switched to the official Coveralls GitHub Action; removed
+    ``coveralls`` from the ``tests`` extra.
   - Testing: macOS and Windows now run with all optional dependencies; fixed
     the skip markers of tests that require ``discretize`` or ``h5py``.
   - Coverage: measure subprocesses too (CLI tests; only if ``coverage>=7.10``

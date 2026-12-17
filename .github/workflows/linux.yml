@@ -65,11 +65,6 @@ jobs:
             os: ubuntu
             conda: "scipy numba 'empymod>=2.6.1' xarray tqdm h5py 'discretize>=0.11' matplotlib"
 
-    env:
-      # Used for coveralls flag
-      OS: ${{ matrix.case.os }}
-      PYTHON: ${{ matrix.case.python-version }}
-
     steps:
 
       # Checks-out your repository under $GITHUB_WORKSPACE
@@ -103,7 +98,7 @@ jobs:
           conda config --show-sources
           conda config --show
           conda info -a
-          conda install ${{ matrix.case.conda }} pytest pytest-cov pytest-console-scripts coveralls flake8 flake8-pyproject setuptools-scm
+          conda install ${{ matrix.case.conda }} pytest pytest-cov pytest-console-scripts flake8 flake8-pyproject setuptools-scm
 
       - name: Conda list
         shell: bash -l {0}
@@ -120,12 +115,13 @@ jobs:
           make install
           # TEST: Ensure empymod is compiled first
           python -c "import empymod; _ = empymod.dipole([0, 0, 0], [1, 0, 2], 1, [1, 2], 1, verb=1)"
-          pytest --cov=emg3d
+          pytest --cov=emg3d --cov-report=xml
 
       - name: Coveralls
-        # [pin @develop@20240509]
-        uses: AndreMiras/coveralls-python-action@65c1672f0b8a201702d86c81b79187df74072505
+        uses: coverallsapp/github-action@v2.3.8
         with:
+          file: coverage.xml
+          format: cobertura
           parallel: true
           flag-name: ${{ matrix.case.python-version }} ${{ matrix.case.name }} (${{ matrix.case.os }})
 
@@ -135,8 +131,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Coveralls Finished
-      # [pin @develop@20240509]
-      uses: AndreMiras/coveralls-python-action@65c1672f0b8a201702d86c81b79187df74072505
+      uses: coverallsapp/github-action@v2.3.8
       with:
         parallel-finished: true
 
