@@ -37,7 +37,7 @@ Version 1
 
 - Maintenance
 
-  - Testing: added Python 3.15; removed Python 3.11.
+  - Python 3.12 is now the minimum, following SPEC 0; testing 3.12 to 3.15.
   - Added a temporary workaround for the linux test to ensure empymod is
     compiled before emg3d, see `#362
     <https://github.com/emsig/emg3d/issues/362>`_.
