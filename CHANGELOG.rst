@@ -44,6 +44,7 @@ Version 1
   - Changed license declaration in accordance with PEP 639 (requires
     ``setuptools>=77``).
   - Dependabot keeps the GitHub Actions up to date.
+  - Deploy with PyPI trusted publishing instead of API tokens.
   - Testing: macOS and Windows now run with all optional dependencies; fixed
     the skip markers of tests that require ``discretize`` or ``h5py``.
   - Coverage: official Coveralls GitHub Action, uploading LCOV

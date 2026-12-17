@@ -16,6 +16,11 @@ do beforehand and a few things to check afterwards.
    Python version or other installation things then the feedstock has to be
    updated manually!)
 
+   The upload uses PyPI trusted publishing: PyPI and Test PyPI accept
+   uploads from the workflow ``linux.yml`` in the GitHub environment
+   ``pypi``. Renaming the workflow file requires updating the publisher on
+   both sites.
+
 4. After releasing it, check that:
 
   - `PyPi <https://pypi.org/project/emg3d>`_ deployed;

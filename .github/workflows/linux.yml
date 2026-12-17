@@ -143,6 +143,12 @@ jobs:
     runs-on: ubuntu-latest
     # Only from the origin repository, not forks; only main and tags.
     if: github.repository_owner == 'emsig' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    # Trusted publishing: PyPI and Test PyPI trust this workflow (linux.yml)
+    # in this environment; renaming the file breaks publishing.
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       # Checks-out your repository under $GITHUB_WORKSPACE
@@ -192,17 +198,15 @@ jobs:
         if: success()
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
-          user: __token__
-          password: ${{ secrets.TEST_PYPI_PASSWORD }}
           repository-url: https://test.pypi.org/legacy/
           # Allow existing releases on test PyPI without errors.
           # NOT TO BE USED in PyPI!
           skip-existing: true
+          # Attestations only for PyPI: the action refuses to run if dist/
+          # already holds attestations from a previous run in the same job.
+          attestations: false
 
       - name: Publish to PyPI
         # Only for releases
         if: success() && github.event_name == 'release'
         uses: pypa/gh-action-pypi-publish@v1.14.3
-        with:
-          user: __token__
-          password: ${{ secrets.PYPI_PASSWORD }}
