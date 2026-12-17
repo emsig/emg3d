@@ -44,12 +44,11 @@ Version 1
   - Changed license declaration in accordance with PEP 639 (requires
     ``setuptools>=77``).
   - Dependabot keeps the GitHub Actions up to date.
-  - Coverage: switched to the official Coveralls GitHub Action; removed
-    ``coveralls`` from the ``tests`` extra.
   - Testing: macOS and Windows now run with all optional dependencies; fixed
     the skip markers of tests that require ``discretize`` or ``h5py``.
-  - Coverage: measure subprocesses too (CLI tests; only if ``coverage>=7.10``
-    is installed).
+  - Coverage: official Coveralls GitHub Action, uploading LCOV
+    (``coveralls`` removed from the ``tests`` extra); measures subprocesses
+    too (CLI tests; only if ``coverage>=7.10`` is installed).
   - Docs: cards use the ``card-header``/``card-footer`` directives (requires
     ``sphinx-design>=0.8``); RTD builds with Ubuntu 24.04 and Python 3.14;
     ``make preview`` works on all platforms.

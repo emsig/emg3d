@@ -122,6 +122,8 @@ jobs:
         with:
           file: coverage.lcov
           format: lcov
+          # A Coveralls outage must not fail the job (it would block deploy).
+          fail-on-error: false
           parallel: true
           flag-name: ${{ matrix.case.python-version }} ${{ matrix.case.name }} (${{ matrix.case.os }})
 
