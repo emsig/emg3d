@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "emg3d"
 description = "A multigrid solver for 3D electromagnetic diffusion"
 readme = "README.rst"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE", "CREDITS.rst"]
 authors = [
