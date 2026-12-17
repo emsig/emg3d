@@ -1,5 +1,6 @@
 import pytest
 import numpy as np
+import scipy as sp
 from numpy.testing import assert_allclose
 
 import emg3d
@@ -544,22 +545,35 @@ def test_interp_spline_3d():
     assert_allclose(out, 999)
 
 
-@pytest.mark.parametrize("order", [1, 3])
-def test_interp_spline_3d_weights(order):
-    # The separable weights must reproduce interp_spline_3d exactly.
+@pytest.mark.parametrize("method", ['cubic', 'linear'])
+def test_interp_weights(method):
+    # The separable weights must reproduce the interpolation exactly.
     rng = np.random.default_rng(13)
     pts = (np.cumsum(rng.uniform(1, 3, 9)), np.cumsum(rng.uniform(1, 3, 7)),
            np.cumsum(rng.uniform(1, 3, 8)))
     values = rng.standard_normal((9, 7, 8))
     xi = np.array([rng.uniform(p[1], p[-2], 5) for p in pts]).T
-    opts = {'order': order, 'mode': 'constant'}
+    xi[0] = [p[3] for p in pts]  # Exactly on a node.
 
-    out = maps.interp_spline_3d(points=pts, values=values, xi=xi, **opts)
-    wx, wy, wz = maps._interp_spline_3d_weights(pts, xi, **opts)
+    if method == 'cubic':
+        out = maps.interp_spline_3d(
+                points=pts, values=values, xi=xi, mode='constant')
+    else:
+        out = sp.interpolate.RegularGridInterpolator(pts, values)(xi)
+    wx, wy, wz = maps._interp_weights(pts, xi, method, mode='constant')
     assert wx.shape == (5, 9)
     assert wy.shape == (5, 7)
     assert wz.shape == (5, 8)
     assert_allclose(np.einsum('ri,rj,rk,ijk->r', wx, wy, wz, values), out)
+
+    # Linear: one point in a direction; outside the points: nearest.
+    if method == 'linear':
+        pts1 = (np.array([5.]), pts[1], pts[2])
+        xi1 = np.array([[2., pts[1][2], pts[2][3]], [9., pts[1][-1], 0.]])
+        wx, wy, wz = maps._interp_weights(pts1, xi1, method, mode='nearest')
+        assert_allclose(wx, [[1.], [1.]])
+        assert_allclose(wy[:, [2, -1]], [[1., 0.], [0., 1.]])
+        assert_allclose(wz[:, [0, 3]], [[0., 1.], [1., 0.]])
 
 
 @pytest.mark.parametrize("njit", [True, False])
@@ -598,6 +612,49 @@ def test_interp_volume_average(njit):
             *points, values, *new_points, new_values_alt)
 
     assert_allclose(new_values, new_values_alt)
+
+
+@pytest.mark.parametrize("njit", [True, False])
+@pytest.mark.parametrize("case", ['inside', 'beyond', 'shifted'])
+def test_interp_volume_average_adj(case, njit):
+    if njit:
+        kernel = maps._interp_volume_average_adj_kernel
+    else:
+        kernel = maps._interp_volume_average_adj_kernel.py_func
+
+    # New grid within, beyond, or shifted with respect to the original grid.
+    rng = np.random.default_rng(4)
+    ogrid = emg3d.TensorMesh([rng.uniform(50, 150, n) for n in (10, 8, 9)],
+                             origin=(-500, -400, -450))
+    width, origin = {
+        'inside': ((30, 90), (-300, -250, -300)),
+        'beyond': ((100, 300), (-900, -800, -900)),
+        'shifted': ((60, 160), (-430, -370, -510)),
+    }[case]
+    ngrid = emg3d.TensorMesh([rng.uniform(*width, n) for n in (9, 7, 8)],
+                             origin=origin)
+    nval = rng.standard_normal((3, *ngrid.shape_cells))
+    oval = np.zeros((3, *ogrid.shape_cells), order='F')
+
+    # Dot-product test with the forward (as used by the Simulation).
+    nvol = ngrid.cell_volumes.reshape(ngrid.shape_cells, order='F')
+    for i in range(3):
+        kernel(ogrid.nodes_x, ogrid.nodes_y, ogrid.nodes_z, oval[i],
+               ngrid.nodes_x, ngrid.nodes_y, ngrid.nodes_z, nval[i]/nvol)
+    out = np.zeros_like(oval)
+    maps._interp_volume_average_adj(out, ogrid, nval, ngrid)
+    assert_allclose(out, oval)
+    for i in range(3):
+        x = rng.standard_normal(ogrid.shape_cells)
+        fx = maps.interpolate(ogrid, x, ngrid, method='volume')
+        assert_allclose(np.sum(fx*nval[i]), np.sum(x*oval[i]))
+
+    # Against discretize.
+    if discretize is not None:
+        P = discretize.utils.volume_average(ogrid, ngrid)
+        for i in range(3):
+            ref = P.T @ nval[i].ravel('F')
+            assert_allclose(oval[i].ravel('F'), ref)
 
 
 @pytest.mark.parametrize("njit", [True, False])
@@ -720,6 +777,43 @@ def test_interp_edges_to_vol_averages(njit):
         assert_allclose(grad_x, out_x.reshape(grid.shape_cells, order='F'))
         assert_allclose(grad_y, out_y.reshape(grid.shape_cells, order='F'))
         assert_allclose(grad_z, out_z.reshape(grid.shape_cells, order='F'))
+
+
+@pytest.mark.parametrize("njit", [True, False])
+def test_interp_edges_to_vol_averages_adj(njit):
+    if njit:
+        adjoint = maps._interp_edges_to_vol_averages_adj
+    else:
+        adjoint = maps._interp_edges_to_vol_averages_adj.py_func
+
+    rng = np.random.default_rng(9)
+    grid = emg3d.TensorMesh([rng.uniform(1, 3, n) for n in (4, 3, 5)],
+                            origin=(0, 0, 0))
+    volumes = grid.cell_volumes.reshape(grid.shape_cells, order='F')
+    field = emg3d.Field(grid)
+    field.field = rng.standard_normal(grid.n_edges)
+    cells = rng.standard_normal((3, *grid.shape_cells))
+
+    # Dot-product test.
+    out = np.zeros((3, *grid.shape_cells), order='F', dtype=complex)
+    maps.interp_edges_to_vol_averages(
+            field.fx, field.fy, field.fz, volumes, out[0], out[1], out[2])
+    efield = emg3d.Field(grid)
+    adjoint(efield.fx, efield.fy, efield.fz, volumes, *cells)
+    assert_allclose(np.sum(out*cells), np.sum(field.field*efield.field))
+
+    # Against discretize, with zero tangential field on the boundary (PEC).
+    if discretize is not None:
+        field.fx[:, 0, :] = field.fx[:, -1, :] = 0.
+        field.fx[:, :, 0] = field.fx[:, :, -1] = 0.
+        field.fy[0, :, :] = field.fy[-1, :, :] = 0.
+        field.fy[:, :, 0] = field.fy[:, :, -1] = 0.
+        field.fz[0, :, :] = field.fz[-1, :, :] = 0.
+        field.fz[:, 0, :] = field.fz[:, -1, :] = 0.
+        cvec = np.concatenate([c.ravel('F') for c in cells])
+        ref = grid.get_edge_inner_product_deriv(
+                np.ones(3*grid.n_cells))(field.field) @ cvec
+        assert_allclose(field.field*efield.field, ref, atol=1e-14)
 
 
 def test_ellipse_indices():

@@ -369,7 +369,6 @@ class TestGetSourceField:
         sfield = fields.get_source_field(grid, src, frequency=None)
         assert_allclose(sfield.field, vfield.field)
 
-    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_all_alternatives_mag(self):
         h = np.ones(20)*20
         grid = emg3d.TensorMesh([h, h, h], (-200, -200, -200))
@@ -568,7 +567,6 @@ class TestPointVector:
             fields._point_vector(grid, (5, 2, 2, 20, 10))
 
 
-@pytest.mark.skipif(discretize is None, reason="discretize not installed.")
 class TestPointVectorMagnetic:
     def test_basics_xdir_on_x(self):
         h = [2, 1, 1, 2]
@@ -601,6 +599,33 @@ class TestPointVectorMagnetic:
                         -vfield.fy[1:-2, 1:-2, 1:-2].ravel())
         assert_allclose(vfield.fx[2:-1, 2:-1, 2:-1].ravel(),
                         -vfield.fy[2:-1, 2:-1, 2:-1].ravel())
+
+    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
+    @pytest.mark.parametrize("frequency", [None, 1.0, -1.0])
+    def test_vs_discretize(self, frequency):
+        # Linear face interpolation and edge curl of discretize.
+        rng = np.random.default_rng(11)
+        grid = emg3d.TensorMesh(
+                [rng.uniform(50, 150, 8), rng.uniform(50, 150, 7),
+                 rng.uniform(50, 150, 9)], origin=(-400, -350, -450))
+        coords = (13, -27, 41, 33, 21)
+
+        rot = emg3d.electrodes.rotation(*coords[3:])
+        interp = sum(
+            r*grid.get_interpolation_matrix(coords[:3], f'faces_{c}')
+            for r, c in zip(rot, 'xyz'))
+        vfield = fields.Field(grid, frequency=frequency)
+        vfield.field = -(grid.edge_curl.T @ interp.T).toarray().ravel()
+        if frequency is not None:
+            vfield.field /= -vfield.smu0
+
+        out = fields._point_vector_magnetic(grid, coords, frequency)
+        assert_allclose(out.field, vfield.field, rtol=1e-12, atol=0)
+
+    def test_outside(self):
+        grid = emg3d.TensorMesh([np.ones(4), ]*3, (0, 0, 0))
+        with pytest.raises(ValueError, match='Provided source outside grid'):
+            fields._point_vector_magnetic(grid, (5, 2, 2, 20, 10), None)
 
 
 class TestDipoleVector:
@@ -778,9 +803,10 @@ def test_edge_curl_factor_adjoint(njit):
     assert_allclose(lhs, rhs)
 
 
+@pytest.mark.parametrize("method", ['cubic', 'linear'])
 @pytest.mark.parametrize("electric", [True, False])
-def test_point_vector_cubic(electric):
-    # Dot-product test with the cubic interpolation of get_receiver:
+def test_interpolation_adjoint(electric, method):
+    # Dot-product test with the interpolation of get_receiver:
     # <P f, s> = <f, P^T s>.
     rng = np.random.default_rng(5)
     grid = emg3d.TensorMesh(
@@ -795,11 +821,34 @@ def test_point_vector_cubic(electric):
               rng.uniform(-90, 90, nrec))
     strength = rng.standard_normal(nrec) + 1j*rng.standard_normal(nrec)
 
-    resp = field.get_receiver(coords, method='cubic')
-    vfield = fields._point_vector_cubic(
-            grid, coords, strength, frequency=1.0, electric=electric)
+    resp = field.get_receiver(coords, method=method)
+    vfield = fields._interpolation_adjoint(
+            grid, coords, strength, frequency=1.0, electric=electric,
+            method=method)
     assert vfield.electric == electric
     assert_allclose(np.sum(resp*strength), np.sum(field.field*vfield.field))
+
+
+@pytest.mark.skipif(discretize is None, reason="discretize not installed.")
+@pytest.mark.parametrize("electric", [True, False])
+def test_interpolation_adjoint_linear_vs_discretize(electric):
+    # Linear: As discretize, also between the boundary and the outermost
+    # field location (nearest value), which can happen for sources.
+    rng = np.random.default_rng(6)
+    grid = emg3d.TensorMesh(
+            [rng.uniform(50, 150, 6), rng.uniform(50, 150, 5),
+             rng.uniform(50, 150, 7)], origin=(0, 0, 0))
+    loc = 'edges' if electric else 'faces'
+    for xyz in [(0.2*grid.h[0][0], 150, 160), (310, 260, 370),
+                (grid.nodes_x[-1], grid.nodes_y[-1], grid.nodes_z[-1])]:
+        coords = (*xyz, 33, 21)
+        rot = emg3d.electrodes.rotation(*coords[3:])
+        ref = sum(r*grid.get_interpolation_matrix(xyz, f'{loc}_{c}')
+                  for r, c in zip(rot, 'xyz')).toarray().ravel()
+        vfield = fields._interpolation_adjoint(
+                grid, tuple(np.atleast_1d(c) for c in coords), np.ones(1),
+                electric=electric, method='linear')
+        assert_allclose(vfield.field, ref, atol=1e-14)
 
 
 def test_get_magnetic_field_adjoint():

@@ -265,7 +265,6 @@ class TestSimulation():
         assert_allclose(sim.data.synthetic, sim.data.observed)
         assert sim.survey.size == sim.data.observed.size
 
-    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_input_gradient(self):
         # Create another mesh, so there will be a difference.
         newgrid = emg3d.TensorMesh(
@@ -677,7 +676,6 @@ class TestLayeredSimulation():
         assert self.simulation.print_solver_info(return_info=True) == ""
         assert self.simulation.print_grid_info(return_info=True) == ""
 
-    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_not_implemented_things(self):
         with pytest.raises(NotImplementedError, match="for `layered`"):
             self.simulation.jvec('vector')
@@ -834,7 +832,6 @@ class TestGradient:
         with pytest.raises(NotImplementedError, match='for magn. permeabili'):
             simulation.gradient
 
-    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     def test_as_vs_fd_gradient(self, capsys):
 
         # Compute adjoint state misfit and gradient
@@ -1010,7 +1007,6 @@ class TestGradient:
             func1, m0, plotIt=False, num=3, random_seed=rng,
         )
 
-    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     @pytest.mark.skipif(h5py is None, reason="h5py not installed.")
     def test_jtvec_gradient(self):
         # Gradient is the same as jtvec(residual*weights).
@@ -1019,7 +1015,6 @@ class TestGradient:
         j = sim.jtvec(vector=sim.survey.data.residual*sim.survey.data.weights)
         assert_allclose(g, j)
 
-    @pytest.mark.skipif(discretize is None, reason="discretize not installed.")
     @pytest.mark.skipif(h5py is None, reason="h5py not installed.")
     def test_tol_gradient(self, capsys):
         sim = simulations.Simulation(model=self.model_init, **self.sim_inp)
@@ -1050,7 +1045,6 @@ class TestGradient:
 
 
 @pytest.mark.skipif(xarray is None, reason="xarray not installed.")
-@pytest.mark.skipif(discretize is None, reason="discretize not installed.")
 @pytest.mark.parametrize('mapping, gridding, case', [
     *[(m, g, 'isotropic') for m in ['Conductivity', 'LgResistivity']
       for g in ['single', 'frequency', 'both']],
@@ -1154,7 +1148,6 @@ def test_jvec_jtvec_vs_fd_interpolated_model(mapping, gridding, case):
 
 
 @pytest.mark.skipif(xarray is None, reason="xarray not installed.")
-@pytest.mark.skipif(discretize is None, reason="discretize not installed.")
 @pytest.mark.parametrize('interpolation', ['linear', 'cubic'])
 def test_jvec_jtvec_vs_fd_receiver_interpolation(interpolation):
     # jvec and jtvec against central finite differences for electric and

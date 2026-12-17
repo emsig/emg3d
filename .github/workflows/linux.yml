@@ -39,7 +39,7 @@ jobs:
           - python-version: "3.12"
             name: minimal
             os: ubuntu
-            conda: "'scipy=1.11' 'numba<0.68' 'empymod>=2.3.2,<2.6.1'"
+            conda: "'scipy=1.15' 'numba<0.68' 'empymod>=2.3.2,<2.6.1'"
           - python-version: "3.13"
             name: plain
             os: ubuntu

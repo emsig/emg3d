@@ -9,6 +9,7 @@ Version 1
 *latest*
 """"""""
 
+
 - Simulation
 
   - ``gradient`` and ``jtvec`` use now the adjoint of the cubic receiver
@@ -38,6 +39,12 @@ Version 1
     `Gonzalo Pérez
     <https://github.com/gonza-jpa>`_ in `#364
     <https://github.com/emsig/emg3d/issues/364>`_.
+
+- ``discretize`` is not required anymore by any emg3d function (before:
+  ``gradient``, ``jtvec``, ``jvec``, and ``TxMagneticPoint``). If installed,
+  ``TensorMesh`` provides its additional features, such as plotting.
+
+- Minimum SciPy version is now 1.15 (following SPEC 0).
 
 - Multiprocessing: Python 3.14 changed the default start method of worker
   processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use
