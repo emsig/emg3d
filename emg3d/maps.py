@@ -30,13 +30,7 @@ if int(sp.__version__.split('.')[1]) < 15:
 else:
     interpnd = sp.interpolate._interpnd
 
-from emg3d.utils import _requires
 from emg3d.core import _numba_setting
-
-try:
-    import discretize
-except ImportError:
-    discretize = None
 
 __all__ = ['BaseMap', 'MapConductivity', 'MapLgConductivity',
            'MapLnConductivity', 'MapResistivity', 'MapLgResistivity',
@@ -543,7 +537,7 @@ def interp_spline_3d(points, values, xi, **kwargs):
     return sp.ndimage.map_coordinates(values, coords, **kwargs)
 
 
-def _spline_index_coords(points, xi):
+def _spline_index_coords(points, xi, kind='cubic'):
     """Return the coordinates `xi` in the index system of `points`.
 
     `map_coordinates` uses the indices of the input data (our values) as
@@ -553,19 +547,23 @@ def _spline_index_coords(points, xi):
     coords = np.empty(xi.T.shape)
     for i in range(3):
         coords[i] = sp.interpolate.interp1d(
-            points[i], np.arange(len(points[i])), kind='cubic',
+            points[i], np.arange(len(points[i])), kind=kind,
             bounds_error=False, fill_value='extrapolate'
         )(xi[:, i])
     return coords
 
 
-def _interp_spline_3d_weights(points, xi, **kwargs):
-    """Return the weights of :func:`interp_spline_3d` for each direction.
+def _interp_weights(points, xi, method='cubic', **kwargs):
+    """Return the weights of the interpolation for each direction.
 
-    The interpolation of :func:`interp_spline_3d` is linear in the values, and
-    separable: the coordinates are mapped per direction, and the spline
-    prefilter and evaluation of :func:`scipy.ndimage.map_coordinates` are
-    tensor products. The interpolated value at point ``r`` is therefore
+    Weights of the cubic spline interpolation of :func:`interp_spline_3d`
+    (``method='cubic'``), or of the trilinear interpolation of
+    :class:`scipy.interpolate.RegularGridInterpolator` (``method='linear'``).
+
+    Both interpolations are linear in the values, and separable: the
+    coordinates are mapped per direction, and the (spline prefilter and)
+    evaluation of :func:`scipy.ndimage.map_coordinates` are tensor products.
+    The interpolated value at point ``r`` is therefore
 
     .. code-block:: python
 
@@ -573,7 +571,7 @@ def _interp_spline_3d_weights(points, xi, **kwargs):
 
     The 1D weights are obtained exactly by interpolating the identity matrix
     in the corresponding direction. The weights are required for the adjoint
-    of the cubic receiver interpolation. Note that the weights are not
+    of the receiver interpolation. Note that the cubic weights are not
     compact (because of the spline prefilter), but decay quickly.
 
 
@@ -585,9 +583,12 @@ def _interp_spline_3d_weights(points, xi, **kwargs):
     xi : ndarray
         Coordinates (x, y, z) of new points, shape ``(n, 3)``.
 
+    method : {'cubic', 'linear'}, default: 'cubic'
+        Interpolation method.
+
     kwargs : dict, optional
-        Passed through to :func:`scipy.ndimage.map_coordinates`; use the same
-        as for :func:`interp_spline_3d`.
+        Passed through to :func:`scipy.ndimage.map_coordinates`; for cubic,
+        use the same as for :func:`interp_spline_3d`.
 
 
     Returns
@@ -596,7 +597,9 @@ def _interp_spline_3d_weights(points, xi, **kwargs):
         Weights of shape ``(n, len(points[i]))``.
 
     """
-    coords = _spline_index_coords(points, xi)
+    if method == 'linear':
+        kwargs['order'] = 1
+    coords = _spline_index_coords(points, xi, kind=method)
     weights = []
     for i in range(3):
         nc, npts = len(points[i]), coords.shape[1]
@@ -774,17 +777,73 @@ def interp_edges_to_vol_averages(ex, ey, ez, volumes, ox, oy, oz):
                     oz[ixp, iyp, iz] += volumes[ixp, iyp, iz]*ez[ix, iy, iz]/4
 
 
-@_requires('discretize')
+@nb.njit(**_numba_setting)
+def _interp_edges_to_vol_averages_adj(ex, ey, ez, volumes, ox, oy, oz):
+    r"""Adjoint (transpose) of :func:`interp_edges_to_vol_averages`.
+
+    Takes values defined on cells, ``{ox;oy;oz}``, and adds the result to the
+    values defined on edges, ``{ex;ey;ez}``.
+
+
+    Parameters
+    ----------
+    ex, ey, ez : ndarray
+        Output arrays defined on edges in x-, y-, and z-directions (of shape
+        ``grid.shape_edges_{x;y;z}``), to which the results are added.
+
+    volumes : ndarray
+        Cell volumes of the corresponding grid (``grid.cell_volumes``).
+
+    ox, oy, oz : ndarray
+        Values defined on cells for the x-, y-, and z-directions (of shape
+        ``grid.shape_cells``).
+
+    """
+
+    # Get dimensions
+    nx, ny, nz = volumes.shape
+
+    # Loop over dimensions.
+    for iz in range(nz+1):
+        izm = max(0, iz-1)
+        izp = min(nz-1, iz)
+
+        for iy in range(ny+1):
+            iym = max(0, iy-1)
+            iyp = min(ny-1, iy)
+
+            for ix in range(nx+1):
+                ixm = max(0, ix-1)
+                ixp = min(nx-1, ix)
+
+                # Sum of volume/4 times value of the four adjacent cells.
+                if ix < nx:
+                    ex[ix, iy, iz] += (
+                        volumes[ix, iym, izm]*ox[ix, iym, izm] +
+                        volumes[ix, iyp, izm]*ox[ix, iyp, izm] +
+                        volumes[ix, iym, izp]*ox[ix, iym, izp] +
+                        volumes[ix, iyp, izp]*ox[ix, iyp, izp])/4
+
+                if iy < ny:
+                    ey[ix, iy, iz] += (
+                        volumes[ixm, iy, izm]*oy[ixm, iy, izm] +
+                        volumes[ixp, iy, izm]*oy[ixp, iy, izm] +
+                        volumes[ixm, iy, izp]*oy[ixm, iy, izp] +
+                        volumes[ixp, iy, izp]*oy[ixp, iy, izp])/4
+
+                if iz < nz:
+                    ez[ix, iy, iz] += (
+                        volumes[ixm, iym, iz]*oz[ixm, iym, iz] +
+                        volumes[ixp, iym, iz]*oz[ixp, iym, iz] +
+                        volumes[ixm, iyp, iz]*oz[ixm, iyp, iz] +
+                        volumes[ixp, iyp, iz]*oz[ixp, iyp, iz])/4
+
+
 def _interp_volume_average_adj(oval, ogrid, nval, ngrid):
     """In-place adjoint of volume averaging.
 
-    .. todo::
-
-        Also replace ``interp_volume_average`` by corresponding function from
-        ``discretize``. Ideally, everything should be accessible through
-        ``interpolate``, with an ``adjoint`` flag. In the future, everything
-        could be done by ``discretize``; however, currently it does not have
-        cubic interpolation.
+    Adjoint (transpose) of :func:`interp_volume_average`, as used by
+    :func:`interpolate` with ``method='volume'``.
 
 
     Parameters
@@ -804,11 +863,40 @@ def _interp_volume_average_adj(oval, ogrid, nval, ngrid):
         New grid; a :class:`emg3d.meshes.TensorMesh` instance.
 
     """
-    P = discretize.utils.volume_average(ogrid, ngrid)
-    shape = ogrid.shape_cells
-    oval[0, ...] += (P.T * nval[0, ...].ravel('F')).reshape(shape, order='F')
-    oval[1, ...] += (P.T * nval[1, ...].ravel('F')).reshape(shape, order='F')
-    oval[2, ...] += (P.T * nval[2, ...].ravel('F')).reshape(shape, order='F')
+    nvol = ngrid.cell_volumes.reshape(ngrid.shape_cells, order='F')
+    for i in range(3):
+        _interp_volume_average_adj_kernel(
+                ogrid.nodes_x, ogrid.nodes_y, ogrid.nodes_z, oval[i],
+                ngrid.nodes_x, ngrid.nodes_y, ngrid.nodes_z, nval[i]/nvol)
+
+
+@nb.njit(**_numba_setting)
+def _interp_volume_average_adj_kernel(
+        nodes_x, nodes_y, nodes_z, values, new_nodes_x, new_nodes_y,
+        new_nodes_z, new_values):
+    """Transpose of :func:`interp_volume_average`, without the normalization.
+
+    Takes the values on the new grid, already divided by the new volume, and
+    adds the result to ``values`` on the original grid.
+    """
+
+    # Get the weights and indices for each direction.
+    wx, ix_in, ix_out = _volume_average_weights(nodes_x, new_nodes_x)
+    wy, iy_in, iy_out = _volume_average_weights(nodes_y, new_nodes_y)
+    wz, iz_in, iz_out = _volume_average_weights(nodes_z, new_nodes_z)
+
+    # Loop over the elements and sum up the contributions.
+    for iz, w_z in enumerate(wz):
+        izi = iz_in[iz]
+        izo = iz_out[iz]
+        for iy, w_y in enumerate(wy):
+            iyi = iy_in[iy]
+            iyo = iy_out[iy]
+            w_zy = w_z*w_y
+            for ix, w_x in enumerate(wx):
+                ixi = ix_in[ix]
+                ixo = ix_out[ix]
+                values[ixi, iyi, izi] += w_zy*w_x*new_values[ixo, iyo, izo]
 
 
 # INDEX TRICKS

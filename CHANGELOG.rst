@@ -39,6 +39,10 @@ Version 1
     <https://github.com/gonza-jpa>`_ in `#364
     <https://github.com/emsig/emg3d/issues/364>`_.
 
+- ``discretize`` is not required anymore for ``gradient``, ``jtvec``, and
+  ``jvec`` of the ``Simulation``, nor for magnetic point sources
+  (``TxMagneticPoint``).
+
 - Multiprocessing: Python 3.14 changed the default start method of worker
   processes on Linux from ``'fork'`` to ``'forkserver'`` (macOS and Windows use
   ``'spawn'``). emg3d works with all three. Scripts that compute in parallel

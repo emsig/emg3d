@@ -215,7 +215,7 @@ class Simulation:
         - There are no {e;h}fields, only the fields at receiver locations.
         - ``gridding``, most of ``gridding_opts``, ``solver_opts``,
           ``receiver_interpolation``, and ``file_dir`` have no effect.
-        - The attribute :attr:`emg3d.simulations.Simulation.jvec`` is not
+        - The attribute :attr:`emg3d.simulations.Simulation.jvec` is not
           implemented.
 
     layered_opts : dict, default: {}
@@ -1280,7 +1280,6 @@ class Simulation:
         # receivers) per receiver type, as in the forward modelling.
         irecs = self.survey._irec_types
         coords = self.survey._rec_types_coord(source)
-        receivers = list(self.survey.receivers.values())
 
         for irec, coord, electric in zip(irecs, coords, [True, False]):
 
@@ -1288,35 +1287,24 @@ class Simulation:
             finite = np.isfinite(residual[irec])
             if not finite.any():
                 continue
-            irec = irec[finite]
-            coord = tuple(c[finite] for c in coord)
 
-            if self.receiver_interpolation == 'cubic':
+            # Adjoint of the receiver interpolation, all at once.
+            vfield = fields._interpolation_adjoint(
+                grid=grid,
+                coordinates=tuple(c[finite] for c in coord),
+                strength=strength[irec][finite],
+                frequency=freq,
+                electric=electric,
+                method=self.receiver_interpolation,
+            )
 
-                # Adjoint of the cubic spline interpolation, all at once.
-                vfield = fields._point_vector_cubic(
-                    grid=grid,
-                    coordinates=coord,
-                    strength=strength[irec],
-                    frequency=freq,
-                    electric=electric,
-                )
+            # Magnetic: Adjoint of the curl.
+            if not electric:
+                model = self.get_model(source, frequency)
+                vfield = fields._get_magnetic_field_adjoint(model, vfield)
 
-                # Magnetic: Adjoint of the curl.
-                if not electric:
-                    model = self.get_model(source, frequency)
-                    vfield = fields._get_magnetic_field_adjoint(model, vfield)
-
-                # Factor -smu0 as in the source fields (get_source_field).
-                rfield.field -= rfield.smu0*vfield.field
-
-            else:
-
-                # Adjoint of the linear interpolation: receivers as sources.
-                for i, rcoord in zip(irec, zip(*coord)):
-                    src = receivers[i]._adjoint_source(
-                        rcoord, strength=strength[i])
-                    rfield.field += src.get_field(grid, frequency=freq).field
+            # Factor -smu0 as in the source fields (get_source_field).
+            rfield.field -= rfield.smu0*vfield.field
 
         # PEC: The tangential field on the boundary is zero. The cubic spline
         # weights reach the boundary; zero them, else the solver stagnates.
@@ -1329,7 +1317,6 @@ class Simulation:
 
         return rfield
 
-    @utils._requires('discretize')
     def jvec(self, vector):
         r"""Compute the sensitivity times a vector.
 
@@ -1395,18 +1382,15 @@ class Simulation:
             vector = self._model_to_grid_derivative(
                     vector, source, freq, directions=props)
 
-            # Isotropic: one value per cell; else one per cell and direction.
-            if self.model.case == 'isotropic':
-                ncase = 1
-                cvector = vector[0].ravel('F')
-            else:
-                ncase = 3
-                cvector = np.concatenate([vector[r].ravel('F') for r in rows])
-
-            # Compute gvec = G * vector (using discretize).
-            gvec = efield.grid.get_edge_inner_product_deriv(
-                np.ones(efield.grid.n_cells*ncase)
-            )(efield.field) * cvector
+            # G * vector: Volume-averaged vector on the edges (adjoint of the
+            # edge-to-cell averaging of the gradient), times the field.
+            gvec = fields.Field(efield.grid, frequency=efield.frequency)
+            maps._interp_edges_to_vol_averages_adj(
+                    ex=gvec.fx, ey=gvec.fy, ez=gvec.fz,
+                    volumes=efield.grid.cell_volumes.reshape(
+                        efield.grid.shape_cells, order='F'),
+                    ox=vector[rows[0]], oy=vector[rows[1]], oz=vector[rows[2]])
+            gvec = gvec.field*efield.field
 
             # Create source field.
             gfield = fields.Field(
@@ -1594,7 +1578,6 @@ class Simulation:
 
         if adjoint:
             out = np.zeros((3, *self.model.shape), order='F')
-            # Wrapped in own function as it requires discretize.
             maps._interp_volume_average_adj(
                 oval=out, ogrid=self.model.grid, nval=csigma*values,
                 ngrid=grid,

@@ -680,16 +680,7 @@ def _point_vector(grid, coordinates):
     """
 
     # Ensure source is within nodes.
-    outside = (
-        coordinates[0] < grid.nodes_x[0] or
-        coordinates[0] > grid.nodes_x[-1] or
-        coordinates[1] < grid.nodes_y[0] or
-        coordinates[1] > grid.nodes_y[-1] or
-        coordinates[2] < grid.nodes_z[0] or
-        coordinates[2] > grid.nodes_z[-1]
-    )
-    if outside:
-        raise ValueError(f"Provided source outside grid: {coordinates}.")
+    _check_point_inside(grid, coordinates)
 
     def point_source(xx, yy, zz, coo, s):
         """Set point dipole source."""
@@ -745,9 +736,11 @@ def _point_vector(grid, coordinates):
     return vfield
 
 
-@utils._requires('discretize')
 def _point_vector_magnetic(grid, coordinates, frequency):
-    """Get magnetic point source using discretize functionality.
+    """Get magnetic point source.
+
+    Adjoint of the linear interpolation to the faces, followed by the adjoint
+    of the curl (as in :func:`get_magnetic_field`, for ``mu_r=1``).
 
 
     Parameters
@@ -769,33 +762,54 @@ def _point_vector_magnetic(grid, coordinates, frequency):
 
     """
 
-    # Use discretize to get the source field for a magnetic point.
-    coords = np.array(coordinates)
-    rot = electrodes.rotation(coords[3], coords[4])
-    interp = (
-        rot[0]*grid.get_interpolation_matrix(coords[:3], 'faces_x') +
-        rot[1]*grid.get_interpolation_matrix(coords[:3], 'faces_y') +
-        rot[2]*grid.get_interpolation_matrix(coords[:3], 'faces_z')
+    # Ensure source is within nodes.
+    _check_point_inside(grid, coordinates)
+
+    # Adjoint of the linear interpolation of the magnetic field (faces).
+    hfield = _interpolation_adjoint(
+        grid=grid,
+        coordinates=tuple(np.atleast_1d(c) for c in coordinates),
+        strength=np.ones(1),
+        electric=False,
+        method='linear',
     )
 
-    # Compute the magnetic vector.
+    # Adjoint of the curl (zeta = volume, as mu_r = 1; without 1/(s*mu_0)).
     vfield = Field(grid, frequency=frequency)
-    vfield.field = -(grid.edge_curl.T @ interp.T).toarray().ravel()
+    _edge_curl_factor_adjoint(
+            vfield.fx, vfield.fy, vfield.fz, hfield.fx, hfield.fy, hfield.fz,
+            grid.h[0], grid.h[1], grid.h[2],
+            grid.cell_volumes.reshape(grid.shape_cells, order='F'))
 
-    # Divide by s*mu_0.
+    # Minus sign; divide by -s*mu_0 (get_source_field multiplies by -s*mu_0).
+    vfield.field *= -1
     if frequency is not None:
         vfield.field /= -vfield.smu0
 
     return vfield
 
 
-def _point_vector_cubic(grid, coordinates, strength, frequency=None,
-                        electric=True):
-    """Get adjoint of the cubic receiver interpolation for many receivers.
+def _check_point_inside(grid, coordinates):
+    """Raise a ValueError if a point source is outside the grid."""
+    outside = (
+        coordinates[0] < grid.nodes_x[0] or
+        coordinates[0] > grid.nodes_x[-1] or
+        coordinates[1] < grid.nodes_y[0] or
+        coordinates[1] > grid.nodes_y[-1] or
+        coordinates[2] < grid.nodes_z[0] or
+        coordinates[2] > grid.nodes_z[-1]
+    )
+    if outside:
+        raise ValueError(f"Provided source outside grid: {coordinates}.")
+
+
+def _interpolation_adjoint(grid, coordinates, strength, frequency=None,
+                           electric=True, method='cubic'):
+    """Get adjoint of the receiver interpolation for many receivers.
 
     Returns the sum over all receivers of the strength times the transpose of
-    the cubic spline interpolation as done in :func:`get_receiver` with
-    ``method='cubic'``, including the rotation of the receivers.
+    the interpolation as done in :func:`get_receiver`, including the rotation
+    of the receivers.
 
 
     Parameters
@@ -816,6 +830,9 @@ def _point_vector_cubic(grid, coordinates, strength, frequency=None,
     electric : bool, default: True
         If True, receivers measure the electric field (edges), else the
         magnetic field (faces).
+
+    method : {'cubic', 'linear'}, default: 'cubic'
+        Interpolation method, as in :func:`get_receiver`.
 
 
     Returns
@@ -842,7 +859,7 @@ def _point_vector_cubic(grid, coordinates, strength, frequency=None,
         points, xi, _ = maps._points_from_grids(
                 grid, ff, coordinates[:3], 'cubic')
 
-        wx, wy, wz = maps._interp_spline_3d_weights(points, xi, **opts)
+        wx, wy, wz = maps._interp_weights(points, xi, method, **opts)
         fstrength = factors[i]*strength
 
         # Sum over receivers of strength * wx (x) wy (x) wz, as matrix product
