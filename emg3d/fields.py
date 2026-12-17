@@ -740,7 +740,9 @@ def _point_vector_magnetic(grid, coordinates, frequency):
     """Get magnetic point source.
 
     Adjoint of the linear interpolation to the faces, followed by the adjoint
-    of the curl (as in :func:`get_magnetic_field`, for ``mu_r=1``).
+    of the curl (as in :func:`get_magnetic_field`, for ``mu_r=1``). The curl
+    excludes the boundary faces; sources in the outermost cell are therefore
+    incomplete (as receivers there, which are NaN, see :func:`get_receiver`).
 
 
     Parameters
@@ -844,9 +846,14 @@ def _interpolation_adjoint(grid, coordinates, strength, frequency=None,
     """
     vfield = Field(grid, frequency=frequency, electric=electric)
 
-    # Same settings as in get_receiver (cval=0 instead of NaN, as receivers
-    # outside of the grid are NaN and should not be in here).
-    opts = {'mode': 'constant', 'cval': 0.0}
+    # Cubic: Same settings as in get_receiver (cval=0 instead of NaN, as
+    # receivers outside of the grid are NaN and should not be in here).
+    # Linear: Points between the boundary and the outermost field location
+    # (only sources; such receivers are NaN) take the nearest value.
+    if method == 'cubic':
+        opts = {'mode': 'constant', 'cval': 0.0}
+    else:
+        opts = {'mode': 'nearest'}
     factors = electrodes.rotation(*coordinates[3:])
 
     for i, ff in enumerate((vfield.fx, vfield.fy, vfield.fz)):

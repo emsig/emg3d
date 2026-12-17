@@ -829,6 +829,28 @@ def test_interpolation_adjoint(electric, method):
     assert_allclose(np.sum(resp*strength), np.sum(field.field*vfield.field))
 
 
+@pytest.mark.skipif(discretize is None, reason="discretize not installed.")
+@pytest.mark.parametrize("electric", [True, False])
+def test_interpolation_adjoint_linear_vs_discretize(electric):
+    # Linear: As discretize, also between the boundary and the outermost
+    # field location (nearest value), which can happen for sources.
+    rng = np.random.default_rng(6)
+    grid = emg3d.TensorMesh(
+            [rng.uniform(50, 150, 6), rng.uniform(50, 150, 5),
+             rng.uniform(50, 150, 7)], origin=(0, 0, 0))
+    loc = 'edges' if electric else 'faces'
+    for xyz in [(0.2*grid.h[0][0], 150, 160), (310, 260, 370),
+                (grid.nodes_x[-1], grid.nodes_y[-1], grid.nodes_z[-1])]:
+        coords = (*xyz, 33, 21)
+        rot = emg3d.electrodes.rotation(*coords[3:])
+        ref = sum(r*grid.get_interpolation_matrix(xyz, f'{loc}_{c}')
+                  for r, c in zip(rot, 'xyz')).toarray().ravel()
+        vfield = fields._interpolation_adjoint(
+                grid, tuple(np.atleast_1d(c) for c in coords), np.ones(1),
+                electric=electric, method='linear')
+        assert_allclose(vfield.field, ref, atol=1e-14)
+
+
 def test_get_magnetic_field_adjoint():
     # Dot-product test: <C e, h> = <e, C^T h>, also with mu_r.
     rng = np.random.default_rng(7)
