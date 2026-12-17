@@ -14,15 +14,16 @@ The first step to develop code is to clone the GitHub repo locally:
 
    git clone git@github.com:emsig/emg3d.git
 
-All requirements for the dev-toolchain are collected in the
-``requirements-dev.txt`` file, so you can install them all by running
+All requirements for the dev-toolchain are collected in the optional
+dependencies ``tests`` and ``docs`` of ``pyproject.toml``. Install emg3d in
+editable mode with both of them (``all``) by running, in the cloned folder,
 
 .. code-block:: console
 
-   pip install -r requirements_dev.txt
+   pip install -e ".[all]"
 
-With this you have all the basic tools to run the tests, lint your code, build
-the documentation, and so on.
+or simply ``make dev-install``. With this you have all the basic tools to run
+the tests, lint your code, build the documentation, and so on.
 
 Continuous Integration
 ----------------------

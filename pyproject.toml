@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64", "setuptools_scm>=8"]
+requires = ["setuptools>=77", "setuptools_scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -55,7 +55,6 @@ tests = [
     "flake8",
     "discretize>=0.11",
     "pytest",
-    "coveralls",
     "pytest_cov",
     "flake8-pyproject",
     "pytest-console-scripts",
@@ -66,7 +65,7 @@ all = [
 ]
 build = [
     "setuptools_scm>=8",
-    "setuptools>=64",
+    "setuptools>=77",
 ]
 
 [project.scripts]
