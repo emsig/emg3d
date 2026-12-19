@@ -47,7 +47,7 @@ class TestWire:
         assert e1.segment_n == 1
         assert e2.segment_n == 0
         assert e1.segment_lengths == np.sqrt(3)
-        assert np.empty(e2.segment_lengths)
+        assert e2.segment_lengths.size == 0
 
         e3 = e1.copy()
         assert e1 == e3
