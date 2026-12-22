@@ -10,6 +10,13 @@ v1.10.x
 """""""
 
 
+*latest*
+--------
+
+- Minimum empymod is now v2.6.3; fixes NaN's in layered computations with
+  ``numba`` v0.68 (`#362 <https://github.com/emsig/emg3d/issues/362>`_).
+
+
 v1.10.0 : Cubic rec for gradients
 ---------------------------------
 

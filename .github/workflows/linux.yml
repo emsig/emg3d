@@ -43,31 +43,31 @@ jobs:
           - python-version: "3.12"
             name: minimal
             os: ubuntu
-            conda: "'scipy=1.15' 'numba<0.68' 'empymod>=2.3.2,<2.6.1'"
+            conda: "'scipy=1.15' 'numba<0.68' 'empymod=2.6.3'"
           - python-version: "3.13"
             name: plain
             os: ubuntu
-            conda: "scipy numba 'empymod>=2.6.1'"
+            conda: "scipy numba 'empymod>=2.6.3'"
           - python-version: "3.13"
             name: full
             os: ubuntu
-            conda: "scipy numba 'empymod>=2.6.1' xarray tqdm h5py 'discretize>=0.11' matplotlib"
+            conda: "scipy numba 'empymod>=2.6.3' xarray tqdm h5py 'discretize>=0.11' matplotlib"
           - python-version: "3.14"
             name: plain
             os: ubuntu
-            conda: "scipy numba 'empymod>=2.6.1'"
+            conda: "scipy numba 'empymod>=2.6.3'"
           - python-version: "3.14"
             name: full
             os: ubuntu
-            conda: "scipy numba 'empymod>=2.6.1' xarray tqdm h5py 'discretize>=0.11' matplotlib"
+            conda: "scipy numba 'empymod>=2.6.3' xarray tqdm h5py 'discretize>=0.11' matplotlib"
           - python-version: "3.15"
             name: plain
             os: ubuntu
-            conda: "scipy numba 'empymod>=2.6.1'"
+            conda: "scipy numba 'empymod>=2.6.3'"
           - python-version: "3.15"
             name: full
             os: ubuntu
-            conda: "scipy numba 'empymod>=2.6.1' xarray tqdm h5py 'discretize>=0.11' matplotlib"
+            conda: "scipy numba 'empymod>=2.6.3' xarray tqdm h5py 'discretize>=0.11' matplotlib"
 
     steps:
 
@@ -117,8 +117,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           make install
-          # TEST: Ensure empymod is compiled first
-          python -c "import empymod; _ = empymod.dipole([0, 0, 0], [1, 0, 2], 1, [1, 2], 1, verb=1)"
           pytest --cov=emg3d --cov-report=lcov
 
       - name: Coveralls
