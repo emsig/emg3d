@@ -16,7 +16,7 @@ dependencies = [
     "numpy",
     "scipy>=1.15",
     "numba",
-    "empymod>=2.3.2",
+    "empymod>=2.6.3",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
